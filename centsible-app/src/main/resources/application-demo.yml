@@ -1,0 +1,6 @@
+# Demo profile (seeded synthetic data, added in build step 3).
+centsible:
+  security:
+    tokens:
+      # Throwaway RS256 key generated at startup; tokens do not survive a restart.
+      allow-ephemeral-key: true

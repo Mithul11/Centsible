@@ -1,0 +1,6 @@
+# Local development: ./mvnw -pl centsible-app -am spring-boot:run -Dspring-boot.run.profiles=local
+centsible:
+  security:
+    tokens:
+      # Throwaway RS256 key generated at startup; tokens do not survive a restart.
+      allow-ephemeral-key: true

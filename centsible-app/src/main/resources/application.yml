@@ -49,9 +49,9 @@ centsible:
       # PEM locations, e.g. file:/run/secrets/jwt-private.pem (PKCS#8) and jwt-public.pem (X.509).
       private-key-location: ${JWT_PRIVATE_KEY_LOCATION:}
       public-key-location: ${JWT_PUBLIC_KEY_LOCATION:}
-      # Local development only: generate a throwaway signing key when none is configured.
-      # Set JWT_ALLOW_EPHEMERAL_KEY=false in every deployed environment.
-      allow-ephemeral-key: ${JWT_ALLOW_EPHEMERAL_KEY:true}
+      # Generate a throwaway signing key when none is configured. Off by default so a deployment
+      # without keys fails at startup; the local and demo profiles turn it on.
+      allow-ephemeral-key: ${JWT_ALLOW_EPHEMERAL_KEY:false}
 
 management:
   endpoints:

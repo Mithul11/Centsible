@@ -6,6 +6,8 @@ import com.centsible.app.auth.AuthDtos.SignupRequest;
 import com.centsible.app.auth.AuthDtos.TokenResponse;
 import com.centsible.app.auth.AuthDtos.UserResponse;
 import com.centsible.app.security.CurrentUser;
+import com.centsible.app.security.PublicEndpoint;
+import com.centsible.app.security.SessionOnly;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -26,28 +28,33 @@ public class AuthController {
         this.authService = authService;
     }
 
+    @PublicEndpoint
     @PostMapping("/auth/signup")
     @ResponseStatus(HttpStatus.CREATED)
     public UserResponse signup(@Valid @RequestBody SignupRequest request) {
         return UserResponse.from(authService.signup(request.email(), request.password()));
     }
 
+    @PublicEndpoint
     @PostMapping("/auth/login")
     public TokenResponse login(@Valid @RequestBody LoginRequest request) {
         return TokenResponse.from(authService.login(request.email(), request.password()));
     }
 
+    @PublicEndpoint
     @PostMapping("/auth/refresh")
     public TokenResponse refresh(@Valid @RequestBody RefreshRequest request) {
         return TokenResponse.from(authService.refresh(request.refreshToken()));
     }
 
+    @SessionOnly
     @PostMapping("/auth/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void logout(@Valid @RequestBody RefreshRequest request, Authentication authentication) {
         authService.logout(request.refreshToken(), CurrentUser.id(authentication));
     }
 
+    @SessionOnly
     @GetMapping("/me")
     public UserResponse me(Authentication authentication) {
         return UserResponse.from(authService.getUser(CurrentUser.id(authentication)));

@@ -1,0 +1,5 @@
+# Test-only overrides. classpath:/config/ takes precedence over classpath:/application.yml.
+centsible:
+  security:
+    tokens:
+      allow-ephemeral-key: true

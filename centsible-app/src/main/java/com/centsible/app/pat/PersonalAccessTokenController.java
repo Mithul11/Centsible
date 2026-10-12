@@ -4,6 +4,7 @@ import com.centsible.app.pat.PatDtos.CreateTokenRequest;
 import com.centsible.app.pat.PatDtos.CreatedTokenResponse;
 import com.centsible.app.pat.PatDtos.TokenSummaryResponse;
 import com.centsible.app.security.CurrentUser;
+import com.centsible.app.security.SessionOnly;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -19,7 +20,8 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 import java.util.UUID;
 
-/** Token management. Requires a session token (see SecurityConfig); a PAT cannot mint or revoke PATs. */
+/** Token management. Requires a session token; a PAT cannot mint or revoke PATs. */
+@SessionOnly
 @RestController
 @RequestMapping("/api/tokens")
 public class PersonalAccessTokenController {

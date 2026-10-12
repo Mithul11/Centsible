@@ -37,8 +37,13 @@ public class JwtKeyConfig {
 
     @Bean
     public KeyPair jwtSigningKeyPair(TokenProperties properties, ResourceLoader resourceLoader) {
-        if (StringUtils.hasText(properties.privateKeyLocation())
-                && StringUtils.hasText(properties.publicKeyLocation())) {
+        boolean hasPrivate = StringUtils.hasText(properties.privateKeyLocation());
+        boolean hasPublic = StringUtils.hasText(properties.publicKeyLocation());
+        if (hasPrivate != hasPublic) {
+            throw new IllegalStateException(
+                    "Set both JWT_PRIVATE_KEY_LOCATION and JWT_PUBLIC_KEY_LOCATION, or neither.");
+        }
+        if (hasPrivate) {
             RSAPrivateKey privateKey = readKey(resourceLoader, properties.privateKeyLocation(), true);
             RSAPublicKey publicKey = readKey(resourceLoader, properties.publicKeyLocation(), false);
             return new KeyPair(publicKey, privateKey);
