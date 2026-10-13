@@ -147,7 +147,7 @@ public final class LedgerDtos {
     // ------------------------------------------------------------------ conversion helpers
 
     /** INR when omitted; otherwise a known ISO 4217 code that is also in {@link SupportedCurrencies#ALL}. */
-    static Currency currency(String code) {
+    public static Currency currency(String code) {
         if (code == null) {
             return Money.INR;
         }
@@ -168,7 +168,7 @@ public final class LedgerDtos {
      * Null in, null out. The pattern was already validated, so parsing is exact; the 10^12 cap is re-checked
      * here so a caller that skipped bean validation still cannot pass a larger amount.
      */
-    static Money money(String amount, Currency currency) {
+    public static Money money(String amount, Currency currency) {
         if (amount == null) {
             return null;
         }

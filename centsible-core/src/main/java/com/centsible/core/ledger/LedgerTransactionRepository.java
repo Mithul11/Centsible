@@ -38,4 +38,18 @@ public interface LedgerTransactionRepository
             """)
     List<Object[]> findLiveAmounts(@Param("userId") UUID userId, @Param("accountId") UUID accountId,
                                    @Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    /**
+     * The user's live transactions of one kind (neither a reversal nor reversed) between two dates, inclusive,
+     * oldest first. A reversed transaction and its reversal cancel out, so both are left out.
+     */
+    @Query("""
+            select t from LedgerTransaction t
+            where t.userId = :userId and t.kind = :kind
+              and t.transactionDate between :from and :to and t.reversesTransactionId is null
+              and not exists (select r.id from LedgerTransaction r where r.reversesTransactionId = t.id)
+            order by t.transactionDate asc, t.createdAt asc, t.id asc
+            """)
+    List<LedgerTransaction> findLive(@Param("userId") UUID userId, @Param("kind") TransactionKind kind,
+                                     @Param("from") LocalDate from, @Param("to") LocalDate to);
 }

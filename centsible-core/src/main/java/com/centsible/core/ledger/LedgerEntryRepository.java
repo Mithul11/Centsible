@@ -30,4 +30,13 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, UUID> 
     /** Rows of {@code [accountId (UUID), sum (BigDecimal)]}. */
     @Query("select e.accountId, sum(e.amount) from LedgerEntry e where e.userId = :userId group by e.accountId")
     List<Object[]> sumsByAccount(@Param("userId") UUID userId);
+
+    /** Rows of {@code [entryDate (LocalDate), sum (BigDecimal)]}: an account's net change per day, inclusive range. */
+    @Query("""
+            select e.entryDate, sum(e.amount) from LedgerEntry e
+            where e.userId = :userId and e.accountId = :accountId and e.entryDate between :from and :to
+            group by e.entryDate order by e.entryDate
+            """)
+    List<Object[]> dailyNetChanges(@Param("userId") UUID userId, @Param("accountId") UUID accountId,
+                                   @Param("from") LocalDate from, @Param("to") LocalDate to);
 }

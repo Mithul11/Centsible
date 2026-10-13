@@ -31,3 +31,6 @@ Thumbs.db
 
 # Claude Code local settings (shared agents in .claude/agents stay committed)
 .claude/settings.local.json
+
+# Agent git worktrees (merged via branches, never committed here)
+.claude/worktrees/
