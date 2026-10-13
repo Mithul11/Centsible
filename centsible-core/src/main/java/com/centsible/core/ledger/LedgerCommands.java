@@ -32,6 +32,17 @@ public final class LedgerCommands {
                                     List<SplitLine> splits) {
     }
 
+    /**
+     * Where a recorded transaction came from. Stored with it for the audit trail; a non-blank {@code reference}
+     * (bank reference, UPI RRN, cheque number) also makes it subject to cross-source dedup.
+     */
+    public record Origin(TransactionSource source, String reference) {
+
+        public static Origin manual() {
+            return new Origin(TransactionSource.MANUAL, null);
+        }
+    }
+
     /** Replaces the descriptive details. {@code expectedVersion} guards against lost updates. */
     public record UpdateDetails(long expectedVersion, String description, String category, List<String> tags,
                                 List<SplitLine> splits) {

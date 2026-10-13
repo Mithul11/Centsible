@@ -1,0 +1,2 @@
+# Statement fixtures are compared byte for byte in tests; keep LF endings on every platform.
+*.csv text eol=lf

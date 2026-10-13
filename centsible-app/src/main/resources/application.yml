@@ -22,6 +22,11 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  servlet:
+    multipart:
+      # Statement uploads; ImportLimits.MAX_FILE_BYTES (1 MiB) is also checked in code.
+      max-file-size: 1MB
+      max-request-size: 2MB
 
 centsible:
   # Limits on unauthenticated auth endpoints (Bucket4j in Redis). Fails closed if Redis is down.

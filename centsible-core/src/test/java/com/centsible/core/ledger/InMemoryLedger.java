@@ -33,42 +33,45 @@ import static org.mockito.Mockito.when;
  * restores every table on exception, like a rollback. Each table mimics the unique constraints the
  * tests rely on: (user_id, idempotency_key) for idempotency records and one reversal per transaction.
  */
-final class InMemoryLedger {
+public final class InMemoryLedger {
 
-    static final Instant NOW = Instant.parse("2026-03-15T06:30:00Z");
+    public static final Instant NOW = Instant.parse("2026-03-15T06:30:00Z");
 
     final Map<UUID, Account> accountRows = new LinkedHashMap<>();
-    final Map<UUID, LedgerTransaction> transactionRows = new LinkedHashMap<>();
+    public final Map<UUID, LedgerTransaction> transactionRows = new LinkedHashMap<>();
     final Map<UUID, LedgerEntry> entryRows = new LinkedHashMap<>();
     final Map<UUID, IdempotencyRecord> idempotencyRows = new LinkedHashMap<>();
+    public final Map<UUID, TransactionOrigin> originRows = new LinkedHashMap<>();
 
     final AccountRepository accounts = mock(AccountRepository.class);
     final LedgerTransactionRepository transactions = mock(LedgerTransactionRepository.class);
     final LedgerEntryRepository entries = mock(LedgerEntryRepository.class);
     final IdempotencyRecordRepository idempotencyRecords = mock(IdempotencyRecordRepository.class);
+    final TransactionOriginRepository origins = mock(TransactionOriginRepository.class);
 
-    final Clock clock = Clock.fixed(NOW, java.time.ZoneOffset.UTC);
+    public final Clock clock = Clock.fixed(NOW, java.time.ZoneOffset.UTC);
     final IdempotentExecutor executor;
     final LedgerWriter writer;
-    final AccountService accountService;
-    final TransactionService transactionService;
+    public final AccountService accountService;
+    public final TransactionService transactionService;
 
     /** Number of transactions run, including replays and rollbacks. */
     int transactionsRun;
 
-    InMemoryLedger() {
+    public InMemoryLedger() {
         stubAccounts();
         stubTransactions();
         stubEntries();
         stubIdempotencyRecords();
+        stubOrigins();
         executor = new IdempotentExecutor(idempotencyRecords, new RollbackOnException(), clock);
         writer = new LedgerWriter(accounts, transactions, entries, clock);
         accountService = new AccountService(accounts, entries, writer, executor, clock);
-        transactionService = new TransactionService(transactions, entries, writer, executor);
+        transactionService = new TransactionService(transactions, entries, writer, executor, origins);
     }
 
     /** Creates a user-facing account directly, bypassing the service. */
-    Account givenAccount(UUID userId, AccountType type) {
+    public Account givenAccount(UUID userId, AccountType type) {
         Account account = new Account(UUID.randomUUID(), userId, type.name(), type, com.centsible.core.money.Money.INR, NOW);
         accountRows.put(account.getId(), account);
         return account;
@@ -198,6 +201,43 @@ final class InMemoryLedger {
                         .findFirst());
     }
 
+    /** Mimics ux_transaction_origin_dedup: one dedup hash per user. */
+    private void stubOrigins() {
+        when(origins.saveAndFlush(any(TransactionOrigin.class))).thenAnswer(invocation -> {
+            TransactionOrigin origin = invocation.getArgument(0);
+            if (origin.getDedupHash() != null && originRows.values().stream().anyMatch(existing ->
+                    existing.getUserId().equals(origin.getUserId())
+                            && origin.getDedupHash().equals(existing.getDedupHash()))) {
+                throw new DataIntegrityViolationException("ux_transaction_origin_dedup");
+            }
+            originRows.put(origin.getTransactionId(), origin);
+            return origin;
+        });
+        when(origins.findExistingHashes(any(), anyCollection())).thenAnswer(invocation -> {
+            UUID userId = invocation.getArgument(0);
+            Collection<String> hashes = invocation.getArgument(1);
+            return originRows.values().stream()
+                    .filter(origin -> origin.getUserId().equals(userId))
+                    .map(TransactionOrigin::getDedupHash)
+                    .filter(hash -> hash != null && hashes.contains(hash))
+                    .toList();
+        });
+        when(origins.findByTransactionIdAndUserId(any(), any())).thenAnswer(invocation -> Optional
+                .ofNullable(originRows.get(invocation.<UUID>getArgument(0)))
+                .filter(origin -> origin.getUserId().equals(invocation.getArgument(1))));
+        when(transactions.findLiveAmounts(any(), any(), any(), any())).thenAnswer(invocation ->
+                transactionRows.values().stream()
+                        .filter(t -> t.getUserId().equals(invocation.getArgument(0)))
+                        .filter(t -> t.getAccountId().equals(invocation.getArgument(1)))
+                        .filter(t -> !t.getTransactionDate().isBefore(invocation.getArgument(2))
+                                && !t.getTransactionDate().isAfter(invocation.getArgument(3)))
+                        .filter(t -> !t.isReversal())
+                        .filter(t -> transactionRows.values().stream()
+                                .noneMatch(r -> t.getId().equals(r.getReversesTransactionId())))
+                        .map(t -> new Object[] {t.getTransactionDate(), t.getKind(), t.getAmount().toBigDecimal()})
+                        .toList());
+    }
+
     /** SUM() semantics: null when there are no rows. */
     private static BigDecimal sum(List<LedgerEntry> list) {
         if (list.isEmpty()) {
@@ -217,6 +257,7 @@ final class InMemoryLedger {
             Map<UUID, LedgerTransaction> transactionsBefore = new LinkedHashMap<>(transactionRows);
             Map<UUID, LedgerEntry> entriesBefore = new LinkedHashMap<>(entryRows);
             Map<UUID, IdempotencyRecord> recordsBefore = new LinkedHashMap<>(idempotencyRows);
+            Map<UUID, TransactionOrigin> originsBefore = new LinkedHashMap<>(originRows);
             try {
                 return action.doInTransaction(null);
             } catch (RuntimeException e) {
@@ -224,6 +265,7 @@ final class InMemoryLedger {
                 restore(transactionRows, transactionsBefore);
                 restore(entryRows, entriesBefore);
                 restore(idempotencyRows, recordsBefore);
+                restore(originRows, originsBefore);
                 throw e;
             }
         }

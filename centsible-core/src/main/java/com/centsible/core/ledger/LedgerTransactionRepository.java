@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -24,4 +25,17 @@ public interface LedgerTransactionRepository
             where t.userId = :userId and t.reversesTransactionId in :ids
             """)
     List<Object[]> findReversalsOf(@Param("userId") UUID userId, @Param("ids") Collection<UUID> ids);
+
+    /**
+     * {@code [date, kind, amount]} of the user's live transactions (neither a reversal nor reversed) on one account
+     * between two dates, inclusive. Used to warn about likely duplicates of rows that have no reference.
+     */
+    @Query("""
+            select t.transactionDate, t.kind, t.amount from LedgerTransaction t
+            where t.userId = :userId and t.accountId = :accountId
+              and t.transactionDate between :from and :to and t.reversesTransactionId is null
+              and not exists (select r.id from LedgerTransaction r where r.reversesTransactionId = t.id)
+            """)
+    List<Object[]> findLiveAmounts(@Param("userId") UUID userId, @Param("accountId") UUID accountId,
+                                   @Param("from") LocalDate from, @Param("to") LocalDate to);
 }

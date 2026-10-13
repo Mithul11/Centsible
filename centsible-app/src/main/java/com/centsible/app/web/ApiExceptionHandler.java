@@ -9,6 +9,9 @@ import com.centsible.core.money.CurrencyMismatchException;
 import com.centsible.core.money.InvalidAmountException;
 import com.centsible.core.money.MoneyOutOfRangeException;
 import com.centsible.core.money.UnsupportedCurrencyException;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.Path;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -20,6 +23,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+
+import java.util.stream.Collectors;
+import java.util.stream.StreamSupport;
 
 /**
  * Maps errors to RFC 7807 problem details. Framework errors (validation, malformed JSON) are
@@ -57,6 +63,33 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
             UnsupportedCurrencyException.class, InvalidAmountException.class, MoneyOutOfRangeException.class})
     public ProblemDetail handleDomainValidation(RuntimeException exception) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, exception.getMessage());
+    }
+
+    /**
+     * Bean Validation on method parameters through the {@code @Validated} method interceptor (Spring 6.2's built-in
+     * {@code HandlerMethodValidationException} is already a 400 via {@link ResponseEntityExceptionHandler}). Only the
+     * names of the invalid parameters are reported; the rejected values are never echoed.
+     */
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ProblemDetail handleConstraintViolation(ConstraintViolationException exception) {
+        String parameters = exception.getConstraintViolations().stream()
+                .map(ApiExceptionHandler::parameterName)
+                .distinct()
+                .sorted()
+                .collect(Collectors.joining(", "));
+        String detail = parameters.isEmpty() ? "The request is invalid."
+                : "Invalid request parameter(s): " + parameters + ".";
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, detail);
+    }
+
+    private static String parameterName(ConstraintViolation<?> violation) {
+        Path path = violation.getPropertyPath();
+        String last = null;
+        if (path != null) {
+            last = StreamSupport.stream(path.spliterator(), false).reduce((first, second) -> second)
+                    .map(Path.Node::getName).orElse(null);
+        }
+        return last == null || last.isBlank() ? "request" : last;
     }
 
     @ExceptionHandler(ConflictException.class)

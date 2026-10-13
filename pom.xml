@@ -33,6 +33,8 @@
         <!-- Spring AI 1.1.x is the line built for Spring Boot 3.5; 2.x requires Boot 4. -->
         <spring-ai.version>1.1.8</spring-ai.version>
         <bucket4j.version>8.21.0</bucket4j.version>
+        <!-- CSV bank statement parsing (import pipeline). -->
+        <commons-csv.version>1.14.1</commons-csv.version>
         <!-- Flyway, the PostgreSQL driver and Testcontainers are managed by the Spring Boot parent. -->
     </properties>
 
@@ -75,6 +77,11 @@
                 <groupId>com.bucket4j</groupId>
                 <artifactId>bucket4j_jdk17-lettuce</artifactId>
                 <version>${bucket4j.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.commons</groupId>
+                <artifactId>commons-csv</artifactId>
+                <version>${commons-csv.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

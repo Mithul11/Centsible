@@ -4,5 +4,7 @@ package com.centsible.core.idempotency;
 public enum IdempotentOperation {
     CREATE_ACCOUNT,
     RECORD_TRANSACTION,
-    REVERSE_TRANSACTION
+    REVERSE_TRANSACTION,
+    /** A whole import confirm request; its rows are then recorded under derived per-row keys. */
+    CONFIRM_IMPORT
 }

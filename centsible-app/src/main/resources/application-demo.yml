@@ -1,6 +1,16 @@
-# Demo profile (seeded synthetic data, added in build step 3).
+# Demo profile: synthetic data for one demo user.
+#   CENTSIBLE_DEMO_PASSWORD=<at least 12 chars> ./mvnw -pl centsible-app spring-boot:run -Dspring-boot.run.profiles=demo
+# The password comes only from the environment; nothing usable is committed. The loader refuses to run if a
+# prod profile is also active, and nothing here is read outside the demo profile.
 centsible:
   security:
     tokens:
       # Throwaway RS256 key generated at startup; tokens do not survive a restart.
       allow-ephemeral-key: true
+  demo:
+    enabled: true
+    # Reserved .test domain: can never be a real mailbox.
+    email: demo@centsible.test
+    password: ${CENTSIBLE_DEMO_PASSWORD:}
+    seed: 20260401
+    end-month: 2026-09

@@ -8,11 +8,13 @@ import com.centsible.core.idempotency.IdempotentExecutor;
 import com.centsible.core.idempotency.IdempotentOperation;
 import com.centsible.core.idempotency.IdempotentResult;
 import com.centsible.core.idempotency.RequestFingerprint;
+import com.centsible.core.ledger.LedgerCommands.Origin;
 import com.centsible.core.ledger.LedgerCommands.RecordTransaction;
 import com.centsible.core.ledger.LedgerCommands.Reverse;
 import com.centsible.core.ledger.LedgerCommands.TransactionFilter;
 import com.centsible.core.ledger.LedgerCommands.UpdateDetails;
 import com.centsible.core.money.Money;
+import com.centsible.core.safety.InjectionDetector;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -20,6 +22,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -42,22 +48,49 @@ public class TransactionService {
     private final LedgerEntryRepository entries;
     private final LedgerWriter ledger;
     private final IdempotentExecutor idempotent;
+    private final TransactionOriginRepository origins;
 
     TransactionService(LedgerTransactionRepository transactions, LedgerEntryRepository entries, LedgerWriter ledger,
-                       IdempotentExecutor idempotent) {
+                       IdempotentExecutor idempotent, TransactionOriginRepository origins) {
         this.transactions = transactions;
         this.entries = entries;
         this.ledger = ledger;
         this.idempotent = idempotent;
+        this.origins = origins;
+    }
+
+    /** Records a manually entered transaction (source {@link TransactionSource#MANUAL}, no reference). */
+    public IdempotentResult<TransactionView> record(UUID userId, IdempotencyKey key, RecordTransaction command) {
+        return record(userId, key, command, Origin.manual());
     }
 
     /**
      * Records an expense, income or transfer between the user's own accounts as balanced ledger entries.
      * Retrying with the same key and request returns the original transaction and posts nothing.
+     *
+     * <p>The origin (source, reference, dedup key and any prompt-injection flags found in the description) is
+     * stored in the same database transaction. If the dedup key already exists for this user, the unique index
+     * rejects the write and nothing is posted ({@code DataIntegrityViolationException}).
      */
-    public IdempotentResult<TransactionView> record(UUID userId, IdempotencyKey key, RecordTransaction command) {
+    public IdempotentResult<TransactionView> record(UUID userId, IdempotencyKey key, RecordTransaction command,
+                                                    Origin origin) {
+        return record(userId, key, command, origin, null);
+    }
+
+    /**
+     * As {@link #record(UUID, IdempotencyKey, RecordTransaction, Origin)}, but when the command has no category the
+     * transaction is stored with {@code defaultCategory} (for example one derived from the user's rules at write
+     * time). The default is deliberately <em>not</em> part of the request fingerprint: only what the client sent is,
+     * so an identical retry still replays after the server-side default has changed.
+     */
+    public IdempotentResult<TransactionView> record(UUID userId, IdempotencyKey key, RecordTransaction command,
+                                                    Origin origin, String defaultCategory) {
         Objects.requireNonNull(userId, "userId");
         Objects.requireNonNull(key, "key");
+        if (origin == null || origin.source() == null) {
+            throw new DomainValidationException("source is required.");
+        }
+        String reference = DedupKeys.normalizeReference(origin.reference());
         TransactionKind kind = command.kind();
         if (kind == null || !kind.isUserRecordable()) {
             throw new DomainValidationException("Kind must be one of EXPENSE, INCOME, TRANSFER.");
@@ -83,13 +116,16 @@ public class TransactionService {
             throw new DomainValidationException("date is required.");
         }
         String description = TransactionLabels.description(command.description());
-        String category = TransactionLabels.category(command.category());
+        String requestedCategory = TransactionLabels.category(command.category());
+        String category = requestedCategory != null ? requestedCategory : TransactionLabels.category(defaultCategory);
         List<String> tags = TransactionLabels.tags(command.tags());
         List<SplitLine> splits = TransactionLabels.splits(kind, amount, command.splits());
 
         String fingerprint = RequestFingerprint.of(kind, command.accountId(), command.toAccountId(),
-                amount.toPlainString(), amount.currency().getCurrencyCode(), command.date(), description, category,
-                tags, splits.stream().map(TransactionService::splitFingerprint).toList());
+                amount.toPlainString(), amount.currency().getCurrencyCode(), command.date(), description,
+                requestedCategory, tags, splits.stream().map(TransactionService::splitFingerprint).toList(),
+                origin.source(), reference);
+        String injectionFlags = InjectionDetector.toStorage(InjectionDetector.scan(description));
 
         return idempotent.execute(userId, key, IdempotentOperation.RECORD_TRANSACTION, fingerprint, transactionId -> {
             Account account = ledger.requireUserAccount(userId, command.accountId());
@@ -106,7 +142,68 @@ public class TransactionService {
                     counter.getId(), amount, command.date(), null, key.value(), now);
             header.replaceDetails(description, category, tags, splits, now);
             ledger.post(header, Journal.postingsFor(kind, account.getId(), counter.getId(), amount));
+            String dedupHash = DedupKeys.hash(account.getId(), command.date(), signed(kind, amount), reference);
+            origins.saveAndFlush(new TransactionOrigin(transactionId, userId, origin.source(), reference, dedupHash,
+                    injectionFlags, now));
         }, this::loadTransaction);
+    }
+
+    /**
+     * Claims {@code key} for a whole multi-transaction request (an import confirm) described by
+     * {@code requestFingerprint}, before any of its transactions are recorded. The first call stores the claim; a
+     * retry with the same fingerprint returns {@code replayed = true}; the same key with a different fingerprint
+     * (more rows, fewer rows, changed rows, another operation) throws
+     * {@link com.centsible.core.idempotency.IdempotencyKeyReusedException} and nothing is recorded.
+     *
+     * @return the batch ID, stable across retries
+     */
+    public IdempotentResult<UUID> claimBatch(UUID userId, IdempotencyKey key, String requestFingerprint) {
+        Objects.requireNonNull(userId, "userId");
+        Objects.requireNonNull(key, "key");
+        Objects.requireNonNull(requestFingerprint, "requestFingerprint");
+        return idempotent.execute(userId, key, IdempotentOperation.CONFIRM_IMPORT, requestFingerprint,
+                batchId -> { }, (owner, batchId) -> batchId);
+    }
+
+    /** The amount as seen from the primary account: negative for expenses and outgoing transfers. */
+    public static Money signed(TransactionKind kind, Money amount) {
+        return kind == TransactionKind.INCOME ? amount : amount.negate();
+    }
+
+    /** Which of {@code dedupHashes} the user has already recorded. */
+    @Transactional(readOnly = true)
+    public Set<String> existingDedupHashes(UUID userId, Collection<String> dedupHashes) {
+        Objects.requireNonNull(userId, "userId");
+        List<String> wanted = dedupHashes.stream().filter(Objects::nonNull).distinct().toList();
+        if (wanted.isEmpty()) {
+            return Set.of();
+        }
+        return new HashSet<>(origins.findExistingHashes(userId, wanted));
+    }
+
+    /**
+     * Keys ({@link #similarityKey}) of the user's live transactions on an account between two dates, inclusive.
+     * A row with no reference whose key is in this set is a likely duplicate of something already recorded.
+     */
+    @Transactional(readOnly = true)
+    public Set<String> similarityKeys(UUID userId, UUID accountId, LocalDate from, LocalDate to) {
+        Set<String> keys = new HashSet<>();
+        for (Object[] row : transactions.findLiveAmounts(userId, accountId, from, to)) {
+            keys.add(similarityKey((LocalDate) row[0], (TransactionKind) row[1], (java.math.BigDecimal) row[2]));
+        }
+        return keys;
+    }
+
+    /** Same account is implied; scale-independent in the amount. */
+    public static String similarityKey(LocalDate date, TransactionKind kind, java.math.BigDecimal amount) {
+        return date + "|" + kind + "|" + amount.stripTrailingZeros().toPlainString();
+    }
+
+    /** The source and reference a transaction was recorded with; empty for opening balances and reversals. */
+    @Transactional(readOnly = true)
+    public java.util.Optional<Origin> originOf(UUID userId, UUID transactionId) {
+        return origins.findByTransactionIdAndUserId(transactionId, userId)
+                .map(origin -> new Origin(origin.getSource(), origin.getReference()));
     }
 
     /**
