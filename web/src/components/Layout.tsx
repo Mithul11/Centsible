@@ -10,16 +10,16 @@ interface NavItem {
 }
 
 const NAV: NavItem[] = [
-  { to: '/home', label: 'Home', soon: true },
+  { to: '/home', label: 'Home' },
   { to: '/accounts', label: 'Accounts' },
   { to: '/transactions', label: 'Transactions' },
   { to: '/import', label: 'Import' },
   { to: '/categories', label: 'Categories' },
-  { to: '/budgets', label: 'Budgets & goals', soon: true },
-  { to: '/loans', label: 'Loans & EMIs', soon: true },
-  { to: '/mab', label: 'Minimum balance', soon: true },
+  { to: '/budgets', label: 'Budgets & goals' },
+  { to: '/loans', label: 'Loans & EMIs' },
+  { to: '/mab', label: 'Minimum balance' },
   { to: '/chat', label: 'Chat', soon: true },
-  { to: '/plans', label: 'Plan review', soon: true },
+  { to: '/plans', label: 'Plan review' },
   { to: '/month-end', label: 'Month-end review', soon: true },
   { to: '/settings/tokens', label: 'Settings' },
 ];

@@ -716,6 +716,220 @@ th {
   margin-top: 1rem;
 }
 
+/* ---------------------------------------------------------------- planning screens */
+
+.section-gap {
+  margin-top: 1.75rem;
+}
+.plain-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.card-grid {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 1rem;
+}
+.card-grid > .card {
+  margin-bottom: 0;
+}
+.row-between {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  align-items: flex-end;
+  margin-bottom: 1rem;
+}
+.field-narrow {
+  max-width: 20rem;
+  margin-bottom: 0.75rem;
+}
+.field-inline {
+  min-width: 10rem;
+}
+.month-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: flex-end;
+  margin-bottom: 1rem;
+}
+.button-row-tight {
+  margin: 0;
+  flex-wrap: nowrap;
+}
+.btn-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: var(--primary);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.badge-gap {
+  margin-left: 0.5rem;
+  vertical-align: middle;
+}
+
+.badge-tone-ok {
+  background: var(--success-bg);
+  border-color: var(--success);
+  color: #054f31;
+}
+.badge-tone-warn {
+  background: var(--warn-bg);
+  border-color: #b7791f;
+  color: var(--warn);
+}
+.badge-tone-danger {
+  background: var(--error-bg);
+  border-color: var(--danger);
+  color: var(--danger-hover);
+}
+.badge-tone-neutral {
+  background: #eceff3;
+  border-color: #7b8494;
+  color: #2d3748;
+}
+
+.progress {
+  margin: 0.5rem 0;
+}
+.progress-track {
+  height: 0.6rem;
+  background: #e2e6ec;
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1px solid #b8c0cc;
+}
+.progress-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+.progress-ok,
+.progress-neutral {
+  background: var(--primary);
+}
+.progress-warn {
+  background: #b7791f;
+}
+.progress-danger {
+  background: var(--danger);
+}
+.budget-row {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid #e2e6ec;
+}
+.budget-row:last-child {
+  border-bottom: none;
+}
+
+.home-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+.home-grid > .card {
+  margin-bottom: 0;
+}
+.home-safe,
+.home-wide {
+  grid-column: 1 / -1;
+}
+.safe-card-shortfall {
+  border: 2px solid var(--danger);
+}
+.safe-headline {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+}
+.money-hero {
+  display: block;
+  font-size: 2.2rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.breakdown {
+  display: grid;
+  grid-template-columns: 1fr max-content;
+  gap: 0.3rem 1.5rem;
+  max-width: 36rem;
+  margin: 0.5rem 0 0.75rem;
+}
+.breakdown dt {
+  color: var(--muted);
+}
+.breakdown dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.breakdown .breakdown-total {
+  font-weight: 700;
+  color: var(--text);
+  border-top: 1px solid var(--border);
+  padding-top: 0.3rem;
+}
+.emi-row {
+  padding: 0.35rem 0;
+}
+.emi-loan + .emi-loan {
+  margin-top: 0.75rem;
+}
+
+.row-missed {
+  background: var(--error-bg);
+}
+.row-cancelled td {
+  color: var(--muted);
+}
+.nested-form {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+.plan-draft {
+  border-left: 4px solid #b7791f;
+}
+.plan-lines {
+  margin: 0.75rem 0;
+}
+.plan-line {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1fr) minmax(10rem, 2fr) minmax(8rem, 1fr) auto;
+  gap: 0.5rem 0.75rem;
+  align-items: end;
+  margin-bottom: 0.75rem;
+}
+
+.chart {
+  margin: 0 0 0.75rem;
+}
+.chart-tooltip {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.4rem 0.6rem;
+  font-size: 0.875rem;
+}
+
 /* ---------------------------------------------------------------- phone widths */
 
 @media (max-width: 760px) {
@@ -747,6 +961,12 @@ th {
   }
   .detail-list dd {
     margin-bottom: 0.5rem;
+  }
+  .plan-line {
+    grid-template-columns: 1fr;
+  }
+  .money-hero {
+    font-size: 1.8rem;
   }
 }
 

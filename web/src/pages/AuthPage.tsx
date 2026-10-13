@@ -12,7 +12,7 @@ const MAX_PASSWORD = 128;
 
 function redirectTarget(state: unknown): string {
   const from = (state as { from?: unknown } | null)?.from;
-  return typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') ? from : '/accounts';
+  return typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') ? from : '/home';
 }
 
 /** Login and signup share one form. Signup creates the account and then signs in with the same credentials. */

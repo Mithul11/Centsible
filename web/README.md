@@ -1,6 +1,7 @@
 # Centsible web
 
-React + Vite + TypeScript (strict) frontend for Centsible. Server state uses TanStack Query and routing uses React Router.
+React + Vite + TypeScript (strict) frontend for Centsible. Server state uses TanStack Query, routing uses React Router and the MAB
+chart uses Recharts.
 
 ## Run locally
 
@@ -51,8 +52,17 @@ screen are in `../seed/statements/`.
   Flagged and duplicate rows start unselected.
 - **Dates** are shown in `Asia/Kolkata`. API `LocalDate` values are calendar dates and are never shifted.
 - **Errors.** RFC 7807 problem details are shown with their title, detail and any field errors.
-- `src/components/ProposalActions.tsx` is the shared Approve / Edit / Reject control for agent proposals. It is not
-  used by any screen yet.
+- **Charts are the only exception to "money stays a string".** `src/lib/chartAdapter.ts` is the one file allowed to
+  turn an amount into a number (a single, commented `eslint-disable-next-line`), and only for plotting. Tooltips,
+  labels and the accessible table beside the chart use the formatted API strings. The MAB page (and Recharts) is
+  lazy-loaded.
+- **Percentages and totals come from the API.** Budget, goal and plan figures (percent used, required monthly,
+  totals, net) are displayed as returned. Progress bars size themselves from the percentage text, clamped to 0–100
+  by string inspection (`src/lib/planning.ts`).
+- **Approval is explicit.** `src/components/ProposalActions.tsx` is the shared Approve / Edit / Reject control. Draft
+  monthly plans use it: Approve calls the session-only approval endpoint (a 403 is explained), Edit opens the draft
+  editor, and Reject hides the draft for the current session because the API has no reject or delete endpoint.
+- **No advice.** The loan prepayment form shows computed facts (interest and months saved) only.
 
 ## Layout
 
@@ -61,6 +71,7 @@ src/api/         fetch client, in-memory session, endpoint functions, DTO types
 src/auth/        session hook and route guard
 src/components/  shared UI (fields, money, problem alert, proposal actions, layout)
 src/import/      import screen (statement, quick entry, manual) and preview review
-src/lib/         money, dates, problem details, idempotency (all unit-tested)
-src/pages/       accounts, transactions, categories, tokens, login/signup, placeholders
+src/lib/         money, dates, problem details, idempotency, planning labels/months, chart adapter (all unit-tested)
+src/pages/       home, accounts, transactions, categories, budgets & goals, loans, MAB, plan review, tokens,
+                 login/signup, placeholders (chat, month-end review)
 ```

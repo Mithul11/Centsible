@@ -300,3 +300,304 @@ export interface TokenSummaryResponse {
   lastUsedAt: Instant | null;
   revoked: boolean;
 }
+
+// ---------------------------------------------------------------- planning (PlanningDtos)
+
+/** "2026-10" (yyyy-MM). */
+export type YearMonthString = string;
+
+export type BudgetAlert = 'NONE' | 'NEAR_LIMIT' | 'LIMIT_REACHED';
+
+export interface CreateBudgetRequest {
+  category: string;
+  month: YearMonthString;
+  amount: DecimalString;
+  fixedCost: boolean;
+}
+
+export interface UpdateBudgetRequest {
+  expectedVersion: number;
+  amount: DecimalString;
+  fixedCost: boolean;
+}
+
+export interface BudgetResponse {
+  id: Uuid;
+  category: string;
+  month: YearMonthString;
+  currency: string;
+  fixedCost: boolean;
+  budgeted: DecimalString;
+  spent: DecimalString;
+  remaining: DecimalString;
+  /** spent / budget * 100 at 2 decimals, computed by the API. */
+  percentUsed: DecimalString;
+  alert: BudgetAlert;
+  overBudget: boolean;
+  version: number;
+}
+
+export type GoalStatus = 'IN_PROGRESS' | 'ACHIEVED' | 'OVERDUE';
+
+export interface CreateGoalRequest {
+  name: string;
+  targetAmount: DecimalString;
+  currency?: string;
+  targetDate: LocalDate;
+}
+
+export interface UpdateGoalRequest {
+  expectedVersion: number;
+  name: string;
+  targetAmount: DecimalString;
+  targetDate: LocalDate;
+}
+
+export interface ContributionRequest {
+  /** Signed: negative for a withdrawal. */
+  amount: DecimalString;
+  date?: LocalDate;
+  note?: string;
+}
+
+export interface ContributionResponse {
+  id: Uuid;
+  goalId: Uuid;
+  amount: DecimalString;
+  currency: string;
+  date: LocalDate;
+  note: string | null;
+  createdAt: Instant;
+}
+
+export interface GoalResponse {
+  id: Uuid;
+  name: string;
+  currency: string;
+  targetAmount: DecimalString;
+  targetDate: LocalDate;
+  saved: DecimalString;
+  remaining: DecimalString;
+  percentSaved: DecimalString;
+  monthsRemaining: number;
+  requiredMonthly: DecimalString;
+  contributedThisMonth: DecimalString;
+  stillToSaveThisMonth: DecimalString;
+  status: GoalStatus;
+  createdAt: Instant;
+  version: number;
+}
+
+export interface CreateLoanRequest {
+  name: string;
+  principal: DecimalString;
+  currency?: string;
+  annualRatePercent: string;
+  tenureMonths: number;
+  firstDueDate: LocalDate;
+  accountId?: Uuid;
+}
+
+export interface LoanResponse {
+  id: Uuid;
+  name: string;
+  currency: string;
+  principal: DecimalString;
+  annualRatePercent: string;
+  tenureMonths: number;
+  firstDueDate: LocalDate;
+  emi: DecimalString;
+  accountId: Uuid | null;
+  totalInterest: DecimalString;
+  totalPayable: DecimalString;
+  version: number;
+}
+
+export type InstalmentStatus = 'PAID' | 'UPCOMING' | 'DUE' | 'MISSED';
+
+export interface InstalmentResponse {
+  number: number;
+  dueDate: LocalDate;
+  openingBalance: DecimalString;
+  payment: DecimalString;
+  principal: DecimalString;
+  interest: DecimalString;
+  closingBalance: DecimalString;
+  /** Null on the plain schedule endpoint; set on the status endpoint. */
+  status: InstalmentStatus | null;
+  matchedTransactionId: Uuid | null;
+}
+
+export interface LoanStatusResponse {
+  loan: LoanResponse;
+  asOf: LocalDate;
+  scheduledOutstanding: DecimalString;
+  instalmentsDue: number;
+  instalmentsPaid: number;
+  warnings: string[];
+  instalments: InstalmentResponse[];
+}
+
+export interface PrepaymentRequest {
+  amount: DecimalString;
+  afterInstalment?: number;
+}
+
+export interface PrepaymentResponse {
+  outstandingBefore: DecimalString;
+  appliedPrepayment: DecimalString;
+  emi: DecimalString;
+  baselineMonths: number;
+  baselineInterest: DecimalString;
+  newMonths: number;
+  newInterest: DecimalString;
+  interestSaved: DecimalString;
+  monthsSaved: number;
+}
+
+export type MabStatus = 'ALREADY_SECURED' | 'ON_TRACK' | 'AT_RISK' | 'MET' | 'MISSED';
+
+export interface MabRequirementRequest {
+  requiredMab: DecimalString;
+}
+
+export interface MabRequirementResponse {
+  accountId: Uuid;
+  requiredMab: DecimalString;
+  version: number;
+}
+
+export interface DailyClosingResponse {
+  date: LocalDate;
+  balance: DecimalString;
+  isFinal: boolean;
+}
+
+export interface MabResponse {
+  accountId: Uuid;
+  accountName: string;
+  month: YearMonthString;
+  asOf: LocalDate;
+  requiredMab: DecimalString;
+  daysInMonth: number;
+  closedDays: number;
+  daysRemaining: number;
+  sumOfClosingBalancesSoFar: DecimalString;
+  currentBalance: DecimalString;
+  currentAverage: DecimalString | null;
+  projectedAverage: DecimalString | null;
+  requiredDailyBalance: DecimalString | null;
+  shortfallToday: DecimalString | null;
+  status: MabStatus | string;
+  dailyClosings: DailyClosingResponse[];
+}
+
+export interface RecurringExpenseResponse {
+  key: string;
+  category: string | null;
+  occurrences: number;
+  firstDate: LocalDate;
+  lastDate: LocalDate;
+  lastAmount: DecimalString;
+  typicalAmount: DecimalString;
+  nextExpectedDate: LocalDate | null;
+  nextExpectedAmount: DecimalString | null;
+  currency: string;
+  transactionIds: Uuid[];
+}
+
+export type SafeToSpendStatus = 'OK' | 'ZERO' | 'SHORTFALL';
+
+export interface SafeToSpendResponse {
+  today: LocalDate;
+  daysRemaining: number;
+  currency: string;
+  availableBalance: DecimalString;
+  upcomingEmis: DecimalString;
+  mabReserve: DecimalString;
+  remainingFixedCosts: DecimalString;
+  savingsGoal: DecimalString;
+  spendableThisMonth: DecimalString;
+  perDay: DecimalString;
+  status: SafeToSpendStatus | string;
+  shortfall: boolean;
+  includedAccounts: Uuid[];
+}
+
+export const PLANNED_EVENT_KINDS = ['EXPENSE', 'INCOME'] as const;
+export type PlannedEventKind = (typeof PLANNED_EVENT_KINDS)[number];
+export type PlannedEventStatus = 'PLANNED' | 'CANCELLED';
+
+export interface PlannedEventRequest {
+  title: string;
+  kind: PlannedEventKind;
+  amount: DecimalString;
+  currency?: string;
+  date: LocalDate;
+  category?: string;
+  note?: string;
+}
+
+export interface UpdatePlannedEventRequest {
+  expectedVersion: number;
+  event: PlannedEventRequest;
+}
+
+export interface VersionRequest {
+  expectedVersion: number;
+}
+
+export interface PlannedEventResponse {
+  id: Uuid;
+  title: string;
+  kind: PlannedEventKind;
+  amount: DecimalString;
+  currency: string;
+  date: LocalDate;
+  category: string | null;
+  note: string | null;
+  status: PlannedEventStatus;
+  createdAt: Instant;
+  updatedAt: Instant;
+  version: number;
+}
+
+export const PLAN_LINE_KINDS = ['INCOME', 'EXPENSE', 'SAVING'] as const;
+export type PlanLineKind = (typeof PLAN_LINE_KINDS)[number];
+export type PlanStatus = 'DRAFT' | 'APPROVED';
+
+export interface PlanLine {
+  kind: PlanLineKind;
+  category: string;
+  amount: DecimalString;
+}
+
+export interface CreatePlanRequest {
+  month: YearMonthString;
+  note?: string;
+  lines: PlanLine[];
+}
+
+export interface UpdatePlanRequest {
+  expectedVersion: number;
+  note?: string;
+  lines: PlanLine[];
+}
+
+export interface PlanResponse {
+  id: Uuid;
+  month: YearMonthString;
+  status: PlanStatus;
+  note: string | null;
+  currency: string;
+  lines: PlanLine[];
+  totalIncome: DecimalString;
+  totalExpense: DecimalString;
+  totalSaving: DecimalString;
+  /** income - expense - saving; may be negative. */
+  net: DecimalString;
+  createdAt: Instant;
+  updatedAt: Instant;
+  approvedAt: Instant | null;
+  version: number;
+}

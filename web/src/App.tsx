@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { RequireAuth } from './auth/RequireAuth';
 import { useSignedIn } from './auth/useSession';
@@ -8,11 +8,19 @@ import { ImportPage } from './import/ImportPage';
 import { ApiError } from './lib/problem';
 import { AccountsPage } from './pages/AccountsPage';
 import { AuthPage } from './pages/AuthPage';
+import { BudgetsPage } from './pages/BudgetsPage';
 import { CategoriesPage } from './pages/CategoriesPage';
 import { ComingSoonPage } from './pages/ComingSoonPage';
+import { HomePage } from './pages/HomePage';
+import { LoanDetailPage } from './pages/LoanDetailPage';
+import { LoansPage } from './pages/LoansPage';
+import { PlansPage } from './pages/PlansPage';
 import { TokensPage } from './pages/TokensPage';
 import { TransactionDetailPage } from './pages/TransactionDetailPage';
 import { TransactionsPage } from './pages/TransactionsPage';
+
+// The MAB page carries the charting library; load it only when opened.
+const MabPage = lazy(() => import('./pages/MabPage').then((m) => ({ default: m.MabPage })));
 
 function createQueryClient(): QueryClient {
   return new QueryClient({
@@ -40,12 +48,7 @@ function ClearCacheOnSignOut() {
 }
 
 const SOON: { path: string; title: string; description: string }[] = [
-  { path: 'home', title: 'Home', description: 'Safe to spend today, budget progress and alerts.' },
-  { path: 'budgets', title: 'Budgets & goals', description: 'Monthly budgets by category and savings goals.' },
-  { path: 'loans', title: 'Loans & EMIs', description: 'Your loans, EMI schedules and the principal/interest split.' },
-  { path: 'mab', title: 'Minimum balance', description: 'Monthly average balance for each account and what you need to keep.' },
   { path: 'chat', title: 'Chat', description: 'Ask questions about your money. Replies stream in and only use numbers computed by Centsible.' },
-  { path: 'plans', title: 'Plan review', description: 'Plans proposed by the planner. Approve, edit or reject each one.' },
   { path: 'month-end', title: 'Month-end review', description: 'A summary of the month with what went well and what to adjust.' },
 ];
 
@@ -65,7 +68,20 @@ export function App() {
               </RequireAuth>
             }
           >
-            <Route index element={<Navigate to="/accounts" replace />} />
+            <Route index element={<Navigate to="/home" replace />} />
+            <Route path="home" element={<HomePage />} />
+            <Route path="budgets" element={<BudgetsPage />} />
+            <Route path="loans" element={<LoansPage />} />
+            <Route path="loans/:id" element={<LoanDetailPage />} />
+            <Route
+              path="mab"
+              element={
+                <Suspense fallback={<p role="status">Loading…</p>}>
+                  <MabPage />
+                </Suspense>
+              }
+            />
+            <Route path="plans" element={<PlansPage />} />
             <Route path="accounts" element={<AccountsPage />} />
             <Route path="transactions" element={<TransactionsPage />} />
             <Route path="transactions/:id" element={<TransactionDetailPage />} />
