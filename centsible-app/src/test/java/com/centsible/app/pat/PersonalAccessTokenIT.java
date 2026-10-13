@@ -1,6 +1,7 @@
 package com.centsible.app.pat;
 
 import com.centsible.testsupport.IntegrationTestBase;
+import com.centsible.testsupport.ScopeProbeController;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
@@ -29,9 +30,13 @@ class PersonalAccessTokenIT extends IntegrationTestBase {
         String rawToken = created.get("token").asText();
         assertThat(rawToken).startsWith(PersonalAccessTokenService.TOKEN_PREFIX);
 
-        mvc.perform(get("/api/me").header(HttpHeaders.AUTHORIZATION, bearer(rawToken)))
+        mvc.perform(get(ScopeProbeController.TXN_READ_PATH).header(HttpHeaders.AUTHORIZATION, bearer(rawToken)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(session.userId().toString()));
+                .andExpect(content().string(session.userId().toString()));
+
+        // Account endpoints are session-only: a PAT is refused whatever its scopes.
+        mvc.perform(get("/api/me").header(HttpHeaders.AUTHORIZATION, bearer(rawToken)))
+                .andExpect(status().isForbidden());
 
         String listing = mvc.perform(get("/api/tokens").header(HttpHeaders.AUTHORIZATION, bearer(session.accessToken())))
                 .andExpect(status().isOk())
@@ -48,14 +53,14 @@ class PersonalAccessTokenIT extends IntegrationTestBase {
         Session session = newSession();
         JsonNode created = createPat(session.accessToken(), List.of("txn:read"), 30);
         String rawToken = created.get("token").asText();
-        mvc.perform(get("/api/me").header(HttpHeaders.AUTHORIZATION, bearer(rawToken)))
+        mvc.perform(get(ScopeProbeController.TXN_READ_PATH).header(HttpHeaders.AUTHORIZATION, bearer(rawToken)))
                 .andExpect(status().isOk());
 
         mvc.perform(delete("/api/tokens/{id}", created.get("id").asText())
                         .header(HttpHeaders.AUTHORIZATION, bearer(session.accessToken())))
                 .andExpect(status().isNoContent());
 
-        mvc.perform(get("/api/me").header(HttpHeaders.AUTHORIZATION, bearer(rawToken)))
+        mvc.perform(get(ScopeProbeController.TXN_READ_PATH).header(HttpHeaders.AUTHORIZATION, bearer(rawToken)))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -63,12 +68,12 @@ class PersonalAccessTokenIT extends IntegrationTestBase {
     void expired_pat_is_rejected() throws Exception {
         Session session = newSession();
         String rawToken = createPat(session.accessToken(), List.of("txn:read"), 1).get("token").asText();
-        mvc.perform(get("/api/me").header(HttpHeaders.AUTHORIZATION, bearer(rawToken)))
+        mvc.perform(get(ScopeProbeController.TXN_READ_PATH).header(HttpHeaders.AUTHORIZATION, bearer(rawToken)))
                 .andExpect(status().isOk());
 
         clock.advance(Duration.ofDays(1));
 
-        mvc.perform(get("/api/me").header(HttpHeaders.AUTHORIZATION, bearer(rawToken)))
+        mvc.perform(get(ScopeProbeController.TXN_READ_PATH).header(HttpHeaders.AUTHORIZATION, bearer(rawToken)))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -112,7 +117,7 @@ class PersonalAccessTokenIT extends IntegrationTestBase {
                 .andExpect(status().isNotFound())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
 
-        mvc.perform(get("/api/me").header(HttpHeaders.AUTHORIZATION, bearer(created.get("token").asText())))
+        mvc.perform(get(ScopeProbeController.TXN_READ_PATH).header(HttpHeaders.AUTHORIZATION, bearer(created.get("token").asText())))
                 .andExpect(status().isOk());
     }
 
@@ -132,7 +137,7 @@ class PersonalAccessTokenIT extends IntegrationTestBase {
 
     @Test
     void unknown_pat_is_rejected() throws Exception {
-        mvc.perform(get("/api/me")
+        mvc.perform(get(ScopeProbeController.TXN_READ_PATH)
                         .header(HttpHeaders.AUTHORIZATION, bearer(PersonalAccessTokenService.TOKEN_PREFIX + "unknown")))
                 .andExpect(status().isUnauthorized());
     }

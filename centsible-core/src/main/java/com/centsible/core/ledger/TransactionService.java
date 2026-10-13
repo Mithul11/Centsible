@@ -1,0 +1,234 @@
+package com.centsible.core.ledger;
+
+import com.centsible.core.common.ConflictException;
+import com.centsible.core.common.DomainValidationException;
+import com.centsible.core.common.NotFoundException;
+import com.centsible.core.idempotency.IdempotencyKey;
+import com.centsible.core.idempotency.IdempotentExecutor;
+import com.centsible.core.idempotency.IdempotentOperation;
+import com.centsible.core.idempotency.IdempotentResult;
+import com.centsible.core.idempotency.RequestFingerprint;
+import com.centsible.core.ledger.LedgerCommands.RecordTransaction;
+import com.centsible.core.ledger.LedgerCommands.Reverse;
+import com.centsible.core.ledger.LedgerCommands.TransactionFilter;
+import com.centsible.core.ledger.LedgerCommands.UpdateDetails;
+import com.centsible.core.money.Money;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+
+/**
+ * Records, edits, reverses and searches transactions. Every method takes the requesting user's ID; a
+ * transaction or account belonging to someone else is reported as not found.
+ */
+@Service
+public class TransactionService {
+
+    public static final int MAX_PAGE_SIZE = 100;
+
+    private static final Sort NEWEST_FIRST = Sort.by(Sort.Order.desc("transactionDate"),
+            Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
+
+    private final LedgerTransactionRepository transactions;
+    private final LedgerEntryRepository entries;
+    private final LedgerWriter ledger;
+    private final IdempotentExecutor idempotent;
+
+    TransactionService(LedgerTransactionRepository transactions, LedgerEntryRepository entries, LedgerWriter ledger,
+                       IdempotentExecutor idempotent) {
+        this.transactions = transactions;
+        this.entries = entries;
+        this.ledger = ledger;
+        this.idempotent = idempotent;
+    }
+
+    /**
+     * Records an expense, income or transfer between the user's own accounts as balanced ledger entries.
+     * Retrying with the same key and request returns the original transaction and posts nothing.
+     */
+    public IdempotentResult<TransactionView> record(UUID userId, IdempotencyKey key, RecordTransaction command) {
+        Objects.requireNonNull(userId, "userId");
+        Objects.requireNonNull(key, "key");
+        TransactionKind kind = command.kind();
+        if (kind == null || !kind.isUserRecordable()) {
+            throw new DomainValidationException("Kind must be one of EXPENSE, INCOME, TRANSFER.");
+        }
+        if (command.accountId() == null) {
+            throw new DomainValidationException("accountId is required.");
+        }
+        if (kind == TransactionKind.TRANSFER) {
+            if (command.toAccountId() == null) {
+                throw new DomainValidationException("toAccountId is required for a transfer.");
+            }
+            if (command.toAccountId().equals(command.accountId())) {
+                throw new DomainValidationException("A transfer needs two different accounts.");
+            }
+        } else if (command.toAccountId() != null) {
+            throw new DomainValidationException("toAccountId is only allowed for a transfer.");
+        }
+        Money amount = command.amount();
+        if (amount == null || !amount.isPositive()) {
+            throw new DomainValidationException("Amount must be positive.");
+        }
+        if (command.date() == null) {
+            throw new DomainValidationException("date is required.");
+        }
+        String description = TransactionLabels.description(command.description());
+        String category = TransactionLabels.category(command.category());
+        List<String> tags = TransactionLabels.tags(command.tags());
+        List<SplitLine> splits = TransactionLabels.splits(kind, amount, command.splits());
+
+        String fingerprint = RequestFingerprint.of(kind, command.accountId(), command.toAccountId(),
+                amount.toPlainString(), amount.currency().getCurrencyCode(), command.date(), description, category,
+                tags, splits.stream().map(TransactionService::splitFingerprint).toList());
+
+        return idempotent.execute(userId, key, IdempotentOperation.RECORD_TRANSACTION, fingerprint, transactionId -> {
+            Account account = ledger.requireUserAccount(userId, command.accountId());
+            requireCurrency(account, amount);
+            Account counter;
+            if (kind == TransactionKind.TRANSFER) {
+                counter = ledger.requireUserAccount(userId, command.toAccountId());
+                requireCurrency(counter, amount);
+            } else {
+                counter = ledger.externalAccount(userId, amount.currency());
+            }
+            Instant now = ledger.now();
+            LedgerTransaction header = new LedgerTransaction(transactionId, userId, kind, account.getId(),
+                    counter.getId(), amount, command.date(), null, key.value(), now);
+            header.replaceDetails(description, category, tags, splits, now);
+            ledger.post(header, Journal.postingsFor(kind, account.getId(), counter.getId(), amount));
+        }, this::loadTransaction);
+    }
+
+    /**
+     * Corrects a transaction by posting its negated entries as a new transaction. The original is kept
+     * unchanged. A transaction can be reversed once, and a reversal cannot itself be reversed.
+     */
+    public IdempotentResult<TransactionView> reverse(UUID userId, UUID transactionId, IdempotencyKey key,
+                                                     Reverse command) {
+        Objects.requireNonNull(userId, "userId");
+        Objects.requireNonNull(transactionId, "transactionId");
+        Objects.requireNonNull(key, "key");
+        String reason = TransactionLabels.description(command.reason());
+        String fingerprint = RequestFingerprint.of(transactionId, command.date(), reason);
+
+        return idempotent.execute(userId, key, IdempotentOperation.REVERSE_TRANSACTION, fingerprint, reversalId -> {
+            LedgerTransaction original = requireTransaction(userId, transactionId);
+            if (original.isReversal()) {
+                throw new ConflictException("A reversal cannot be reversed; record a new transaction instead.");
+            }
+            if (transactions.findByUserIdAndReversesTransactionId(userId, transactionId).isPresent()) {
+                throw new ConflictException("This transaction has already been reversed.");
+            }
+            List<Posting> originalPostings = entries.findByUserIdAndTransactionIdOrderByAmountAsc(userId, transactionId)
+                    .stream().map(LedgerEntry::toPosting).toList();
+            Instant now = ledger.now();
+            LedgerTransaction reversal = new LedgerTransaction(reversalId, userId, original.getKind(),
+                    original.getAccountId(), original.getCounterAccountId(), original.getAmount(),
+                    command.date() == null ? original.getTransactionDate() : command.date(), transactionId,
+                    key.value(), now);
+            // Same category, tags and splits as the original, so category totals net out too.
+            reversal.replaceDetails(reason == null ? "Reversal" : reason, original.getCategory(), original.getTags(),
+                    original.getSplits(), now);
+            ledger.post(reversal, Journal.reversalOf(originalPostings));
+        }, this::loadTransaction);
+    }
+
+    /**
+     * Replaces description, category, tags and splits. Amounts, accounts and dates cannot be edited; reverse
+     * and re-record instead. Not money-moving, so no idempotency key: the version check prevents lost updates.
+     */
+    @Transactional
+    public TransactionView updateDetails(UUID userId, UUID transactionId, UpdateDetails command) {
+        LedgerTransaction transaction = requireTransaction(userId, transactionId);
+        if (transaction.getVersion() != command.expectedVersion()) {
+            throw new ConflictException("The transaction was changed by another request; reload and try again.");
+        }
+        String description = TransactionLabels.description(command.description());
+        String category = TransactionLabels.category(command.category());
+        List<String> tags = TransactionLabels.tags(command.tags());
+        List<SplitLine> splits = TransactionLabels.splits(transaction.getKind(), transaction.getAmount(),
+                command.splits());
+        transaction.replaceDetails(description, category, tags, splits, ledger.now());
+        transactions.saveAndFlush(transaction);
+        return TransactionView.of(transaction, reversedBy(userId, transactionId));
+    }
+
+    @Transactional(readOnly = true)
+    public TransactionView get(UUID userId, UUID transactionId) {
+        return loadTransaction(userId, transactionId);
+    }
+
+    /** Newest first. Filters are optional; the owner scope is not. */
+    @Transactional(readOnly = true)
+    public Page<TransactionView> search(UUID userId, TransactionFilter filter, int page, int size) {
+        Objects.requireNonNull(userId, "userId");
+        TransactionFilter criteria = filter == null ? TransactionFilter.none() : filter;
+        if (page < 0) {
+            throw new DomainValidationException("page must not be negative.");
+        }
+        if (size < 1 || size > MAX_PAGE_SIZE) {
+            throw new DomainValidationException("size must be between 1 and " + MAX_PAGE_SIZE + ".");
+        }
+        if (criteria.from() != null && criteria.to() != null && criteria.from().isAfter(criteria.to())) {
+            throw new DomainValidationException("from must not be after to.");
+        }
+        if (criteria.minAmount() != null && criteria.maxAmount() != null
+                && criteria.minAmount().isGreaterThan(criteria.maxAmount())) {
+            throw new DomainValidationException("minAmount must not be greater than maxAmount.");
+        }
+        TransactionFilter normalized = new TransactionFilter(criteria.from(), criteria.to(),
+                TransactionLabels.category(criteria.category()), criteria.accountId(), criteria.minAmount(),
+                criteria.maxAmount());
+
+        Page<LedgerTransaction> found = transactions.findAll(TransactionSpecifications.ownedBy(userId, normalized),
+                PageRequest.of(page, size, NEWEST_FIRST));
+        Map<UUID, UUID> reversals = reversalsOf(userId, found.getContent().stream().map(LedgerTransaction::getId).toList());
+        return found.map(transaction -> TransactionView.of(transaction, reversals.get(transaction.getId())));
+    }
+
+    private TransactionView loadTransaction(UUID userId, UUID transactionId) {
+        return TransactionView.of(requireTransaction(userId, transactionId), reversedBy(userId, transactionId));
+    }
+
+    private LedgerTransaction requireTransaction(UUID userId, UUID transactionId) {
+        return transactions.findByIdAndUserId(transactionId, userId)
+                .orElseThrow(() -> new NotFoundException("Transaction"));
+    }
+
+    private UUID reversedBy(UUID userId, UUID transactionId) {
+        return transactions.findByUserIdAndReversesTransactionId(userId, transactionId)
+                .map(LedgerTransaction::getId)
+                .orElse(null);
+    }
+
+    private Map<UUID, UUID> reversalsOf(UUID userId, List<UUID> ids) {
+        Map<UUID, UUID> reversals = new HashMap<>();
+        if (!ids.isEmpty()) {
+            for (Object[] row : transactions.findReversalsOf(userId, ids)) {
+                reversals.put((UUID) row[0], (UUID) row[1]);
+            }
+        }
+        return reversals;
+    }
+
+    private static void requireCurrency(Account account, Money amount) {
+        if (!account.getCurrency().equals(amount.currency())) {
+            throw new DomainValidationException("Amount must be in the account's currency ("
+                    + account.getCurrency().getCurrencyCode() + ").");
+        }
+    }
+
+    private static String splitFingerprint(SplitLine split) {
+        return RequestFingerprint.of(split.amount().toPlainString(), split.category(), split.note());
+    }
+}
