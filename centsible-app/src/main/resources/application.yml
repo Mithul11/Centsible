@@ -43,6 +43,17 @@ centsible:
     refresh-per-ip:
       capacity: 30
       period: 1m
+  gmail:
+    # Gmail bank-alert import (read-only scope). Off unless explicitly enabled; when on, the client id, secret,
+    # redirect URI and a base64 32-byte token encryption key are required.
+    enabled: ${CENTSIBLE_GMAIL_ENABLED:false}
+    client-id: ${GMAIL_CLIENT_ID:}
+    client-secret: ${GMAIL_CLIENT_SECRET:}
+    redirect-uri: ${GMAIL_REDIRECT_URI:}
+    token-encryption-key: ${GMAIL_TOKEN_ENCRYPTION_KEY:}
+    fetch-interval: PT15M
+    max-messages-per-run: 50
+    initial-lookback: P7D
   mcp:
     # Optional MCP server (centsible-mcp). Off unless explicitly enabled.
     enabled: ${CENTSIBLE_MCP_ENABLED:false}

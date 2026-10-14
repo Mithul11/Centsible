@@ -30,7 +30,7 @@ public class KestrelBankCsvParser extends CsvStatementParser {
     private static final List<String> HEADER = List.of("Date", "Narration", "Chq/Ref Number", "Amount (INR)",
             "Dr/Cr", "Closing Balance");
 
-    private static final DateTimeFormatter DATE = new DateTimeFormatterBuilder()
+    static final DateTimeFormatter DATE = new DateTimeFormatterBuilder()
             .parseCaseInsensitive()
             .appendPattern("dd-MMM-uuuu")
             .toFormatter(Locale.ENGLISH)

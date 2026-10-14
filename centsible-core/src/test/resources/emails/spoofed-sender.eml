@@ -1,0 +1,8 @@
+From: Aster Demo Bank Alerts <alerts@asterdemobank.example.attacker.example>
+To: demo.user@centsible.test
+Subject: Aster Demo Bank: Credit alert (SYNTHETIC SAMPLE)
+Date: Sun, 22 Mar 2026 09:00:00 +0530
+Message-ID: <spoof-0001@attacker.example>
+
+Rs. 9,99,999.00 has been credited to your account XXXXXXXX0001 on 22/03/2026 by
+LOTTERY WIN. Ref No: FAKE0000001.

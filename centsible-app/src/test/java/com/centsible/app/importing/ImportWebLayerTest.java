@@ -156,7 +156,7 @@ class ImportWebLayerTest {
                         .param("accountId", accountId.toString()).header(HttpHeaders.AUTHORIZATION, session()))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.detail").value("Only CSV statements are supported."));
+                .andExpect(jsonPath("$.detail").value("Only CSV and PDF statements are supported."));
         mvc.perform(multipart("/api/import/statements/preview")
                         .file(new MockMultipartFile("file", "s.csv", "text/csv", new byte[0]))
                         .param("accountId", accountId.toString()).header(HttpHeaders.AUTHORIZATION, session()))

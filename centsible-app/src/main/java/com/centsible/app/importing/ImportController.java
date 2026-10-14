@@ -13,6 +13,7 @@ import com.centsible.core.idempotency.IdempotencyKey;
 import com.centsible.core.importing.ImportLimits;
 import com.centsible.core.importing.ImportService;
 import com.centsible.core.importing.ImportService.ConfirmCommand;
+import com.centsible.core.importing.PdfTextExtractor;
 import com.centsible.core.importing.StatementFile;
 import com.centsible.core.importing.StatementParsers;
 import com.centsible.core.ledger.AccountService;
@@ -61,6 +62,7 @@ public class ImportController {
     /** Browsers and OSes label CSV files inconsistently; anything else (images, PDFs, archives) is refused. */
     private static final Set<String> CSV_CONTENT_TYPES = Set.of("text/csv", "application/csv", "text/plain",
             "application/vnd.ms-excel", "text/comma-separated-values");
+    private static final Set<String> PDF_CONTENT_TYPES = Set.of("application/pdf", "application/x-pdf");
 
     private final ImportService imports;
     private final StatementParsers parsers;
@@ -78,15 +80,29 @@ public class ImportController {
         return parsers.all().stream().map(FormatResponse::from).toList();
     }
 
-    /** Multipart upload: {@code file} (CSV, at most 1 MiB), {@code accountId}, optional {@code format}. */
+    /**
+     * Multipart upload: {@code file} (CSV or PDF, at most 1 MiB), {@code accountId}, optional {@code format}, and for
+     * a protected PDF an optional {@code password}. The password is used once in memory to open the PDF and then
+     * wiped; it is never stored, logged, echoed in errors or part of any idempotency fingerprint.
+     */
     @PostMapping(path = "/statements/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasAuthority('SCOPE_import:run')")
     public PreviewResponse previewStatement(@RequestPart("file") MultipartFile file,
                                             @RequestParam UUID accountId,
                                             @RequestParam(required = false) @Size(max = 40) String format,
+                                            @RequestParam(required = false) String password,
                                             Authentication authentication) throws IOException {
-        requireCsvUpload(file);
-        StatementFile statement = StatementFile.of(file.getOriginalFilename(), file.getBytes());
+        requireStatementUpload(file);
+        byte[] content = file.getBytes();
+        StatementFile statement;
+        if (PdfTextExtractor.looksLikePdf(content)) {
+            statement = PdfTextExtractor.extract(file.getOriginalFilename(), content,
+                    password == null || password.isEmpty() ? null : password.toCharArray());
+        } else if (isPdfType(file)) {
+            throw new InvalidRequestException("The statement file is not a PDF.");
+        } else {
+            statement = StatementFile.of(file.getOriginalFilename(), content);
+        }
         return PreviewResponse.from(imports.previewStatement(CurrentUser.id(authentication), accountId, statement,
                 format));
     }
@@ -98,7 +114,8 @@ public class ImportController {
                                                             Authentication authentication) {
         UUID userId = CurrentUser.id(authentication);
         Currency currency = accounts.getAccount(userId, request.accountId()).currency();
-        ConfirmCommand command = new ConfirmCommand(request.accountId(), TransactionSource.CSV,
+        TransactionSource source = request.source() == null ? TransactionSource.CSV : request.source();
+        ConfirmCommand command = new ConfirmCommand(request.accountId(), source,
                 request.rows().stream().map(row -> ImportDtos.confirmRow(row, currency)).toList());
         return respond(ConfirmResponse.from(imports.confirmStatement(userId, IdempotencyKey.of(idempotencyKey),
                 command)));
@@ -143,7 +160,16 @@ public class ImportController {
         return builder.body(response);
     }
 
-    private static void requireCsvUpload(MultipartFile file) {
+    private static boolean isPdfType(MultipartFile file) {
+        return PDF_CONTENT_TYPES.contains(baseType(file));
+    }
+
+    private static String baseType(MultipartFile file) {
+        String contentType = file.getContentType() == null ? "" : file.getContentType();
+        return contentType.split(";", 2)[0].strip().toLowerCase(Locale.ROOT);
+    }
+
+    private static void requireStatementUpload(MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new InvalidRequestException("Upload a non-empty statement file.");
         }
@@ -151,10 +177,9 @@ public class ImportController {
             throw new InvalidRequestException("The statement file is larger than "
                     + (ImportLimits.MAX_FILE_BYTES / 1024) + " KiB.");
         }
-        String contentType = file.getContentType() == null ? "" : file.getContentType();
-        String baseType = contentType.split(";", 2)[0].strip().toLowerCase(Locale.ROOT);
-        if (!CSV_CONTENT_TYPES.contains(baseType)) {
-            throw new InvalidRequestException("Only CSV statements are supported.");
+        String baseType = baseType(file);
+        if (!CSV_CONTENT_TYPES.contains(baseType) && !PDF_CONTENT_TYPES.contains(baseType)) {
+            throw new InvalidRequestException("Only CSV and PDF statements are supported.");
         }
     }
 }

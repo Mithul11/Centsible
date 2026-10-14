@@ -50,12 +50,12 @@ public abstract class CsvStatementParser implements StatementParser {
 
     @Override
     public boolean supports(StatementFile file) {
-        return headerIndex(file) >= 0;
+        return file.kind() == StatementFile.Kind.CSV && headerIndex(file) >= 0;
     }
 
     @Override
     public ParseResult parse(StatementFile file, UUID accountId) {
-        int headerIndex = headerIndex(file);
+        int headerIndex = file.kind() == StatementFile.Kind.CSV ? headerIndex(file) : -1;
         if (headerIndex < 0) {
             throw new ImportRejectedException("The file is not a " + displayName() + " statement.");
         }

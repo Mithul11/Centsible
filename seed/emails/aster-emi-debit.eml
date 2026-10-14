@@ -1,0 +1,12 @@
+From: Aster Demo Bank Alerts <alerts@asterdemobank.example>
+To: demo.user@centsible.test
+Subject: Aster Demo Bank: EMI debited (SYNTHETIC SAMPLE)
+Date: Tue, 10 Mar 2026 07:30:00 +0530
+Message-ID: <aster-0003@asterdemobank.example>
+
+Dear Customer,
+
+EMI of Rs. 12,450.00 for loan account XXXX7788 has been debited from your account XXXXXXXX0001
+on 10/03/2026. Ref No: ACHDEMO0000010.
+
+This is a synthetic sample alert from a fictional bank.

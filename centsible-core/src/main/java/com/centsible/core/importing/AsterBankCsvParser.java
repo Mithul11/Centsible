@@ -29,7 +29,7 @@ public class AsterBankCsvParser extends CsvStatementParser {
     private static final List<String> HEADER = List.of("Txn Date", "Value Date", "Description",
             "Ref No./Cheque No.", "Debit", "Credit", "Balance");
 
-    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/uuuu")
+    static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/uuuu")
             .withResolverStyle(ResolverStyle.STRICT);
 
     @Override
