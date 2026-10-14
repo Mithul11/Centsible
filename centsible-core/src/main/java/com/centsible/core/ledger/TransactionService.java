@@ -40,6 +40,8 @@ import java.util.UUID;
 public class TransactionService {
 
     public static final int MAX_PAGE_SIZE = 100;
+    /** Longest accepted description search text, after trimming. */
+    public static final int MAX_TEXT_QUERY_LENGTH = 100;
 
     private static final Sort NEWEST_FIRST = Sort.by(Sort.Order.desc("transactionDate"),
             Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
@@ -257,7 +259,7 @@ public class TransactionService {
                 command.splits());
         transaction.replaceDetails(description, category, tags, splits, ledger.now());
         transactions.saveAndFlush(transaction);
-        return TransactionView.of(transaction, reversedBy(userId, transactionId));
+        return TransactionView.of(transaction, reversedBy(userId, transactionId), sourceOf(userId, transactionId));
     }
 
     @Transactional(readOnly = true)
@@ -283,18 +285,55 @@ public class TransactionService {
                 && criteria.minAmount().isGreaterThan(criteria.maxAmount())) {
             throw new DomainValidationException("minAmount must not be greater than maxAmount.");
         }
-        TransactionFilter normalized = new TransactionFilter(criteria.from(), criteria.to(),
-                TransactionLabels.category(criteria.category()), criteria.accountId(), criteria.minAmount(),
-                criteria.maxAmount());
+        String category = TransactionLabels.category(criteria.category());
+        if (criteria.uncategorized() && category != null) {
+            throw new DomainValidationException("category and uncategorized cannot be combined.");
+        }
+        TransactionFilter normalized = new TransactionFilter(criteria.from(), criteria.to(), category,
+                criteria.accountId(), criteria.minAmount(), criteria.maxAmount(), criteria.uncategorized(),
+                textQuery(criteria.text()));
 
         Page<LedgerTransaction> found = transactions.findAll(TransactionSpecifications.ownedBy(userId, normalized),
                 PageRequest.of(page, size, NEWEST_FIRST));
-        Map<UUID, UUID> reversals = reversalsOf(userId, found.getContent().stream().map(LedgerTransaction::getId).toList());
-        return found.map(transaction -> TransactionView.of(transaction, reversals.get(transaction.getId())));
+        List<UUID> ids = found.getContent().stream().map(LedgerTransaction::getId).toList();
+        Map<UUID, UUID> reversals = reversalsOf(userId, ids);
+        Map<UUID, TransactionSource> sources = sourcesOf(userId, ids);
+        return found.map(transaction -> TransactionView.of(transaction, reversals.get(transaction.getId()),
+                sources.get(transaction.getId())));
+    }
+
+    /** Trimmed; null when blank. Longer than {@link #MAX_TEXT_QUERY_LENGTH} is rejected, not truncated. */
+    static String textQuery(String text) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        String trimmed = text.strip();
+        if (trimmed.length() > MAX_TEXT_QUERY_LENGTH) {
+            throw new DomainValidationException("q must be at most " + MAX_TEXT_QUERY_LENGTH + " characters.");
+        }
+        return trimmed;
     }
 
     private TransactionView loadTransaction(UUID userId, UUID transactionId) {
-        return TransactionView.of(requireTransaction(userId, transactionId), reversedBy(userId, transactionId));
+        return TransactionView.of(requireTransaction(userId, transactionId), reversedBy(userId, transactionId),
+                sourceOf(userId, transactionId));
+    }
+
+    private TransactionSource sourceOf(UUID userId, UUID transactionId) {
+        return origins.findByTransactionIdAndUserId(transactionId, userId)
+                .map(TransactionOrigin::getSource)
+                .orElse(null);
+    }
+
+    /** One query for the whole page, never one per transaction. */
+    private Map<UUID, TransactionSource> sourcesOf(UUID userId, List<UUID> ids) {
+        Map<UUID, TransactionSource> sources = new HashMap<>();
+        if (!ids.isEmpty()) {
+            for (Object[] row : origins.findSources(userId, ids)) {
+                sources.put((UUID) row[0], (TransactionSource) row[1]);
+            }
+        }
+        return sources;
     }
 
     private LedgerTransaction requireTransaction(UUID userId, UUID transactionId) {

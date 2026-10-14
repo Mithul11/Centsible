@@ -6,6 +6,7 @@ import com.centsible.core.ledger.AccountView;
 import com.centsible.core.ledger.LedgerLimits;
 import com.centsible.core.ledger.SplitLine;
 import com.centsible.core.ledger.TransactionKind;
+import com.centsible.core.ledger.TransactionSource;
 import com.centsible.core.ledger.TransactionView;
 import com.centsible.core.money.Money;
 import com.centsible.core.money.SupportedCurrencies;
@@ -122,17 +123,20 @@ public final class LedgerDtos {
         }
     }
 
+    /** @param source where the transaction came from (MANUAL, CSV, CHAT, ...); null for opening balances and reversals */
     public record TransactionResponse(UUID id, TransactionKind kind, UUID accountId, UUID toAccountId,
                                       String amount, String currency, LocalDate date, String description,
                                       String category, List<String> tags, List<SplitResponse> splits,
                                       UUID reversesTransactionId, UUID reversedByTransactionId,
-                                      Instant createdAt, Instant updatedAt, long version) {
+                                      Instant createdAt, Instant updatedAt, long version,
+                                      TransactionSource source) {
         static TransactionResponse from(TransactionView view) {
             return new TransactionResponse(view.id(), view.kind(), view.accountId(), view.toAccountId(),
                     view.amount().toPlainString(), view.amount().currency().getCurrencyCode(), view.date(),
                     view.description(), view.category(), view.tags(),
                     view.splits().stream().map(SplitResponse::from).toList(), view.reversesTransactionId(),
-                    view.reversedByTransactionId(), view.createdAt(), view.updatedAt(), view.version());
+                    view.reversedByTransactionId(), view.createdAt(), view.updatedAt(), view.version(),
+                    view.source());
         }
     }
 

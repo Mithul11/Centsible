@@ -222,6 +222,15 @@ public final class InMemoryLedger {
                     .filter(hash -> hash != null && hashes.contains(hash))
                     .toList();
         });
+        when(origins.findSources(any(), anyCollection())).thenAnswer(invocation -> {
+            UUID userId = invocation.getArgument(0);
+            Collection<UUID> ids = invocation.getArgument(1);
+            return originRows.values().stream()
+                    .filter(origin -> origin.getUserId().equals(userId))
+                    .filter(origin -> ids.contains(origin.getTransactionId()))
+                    .map(origin -> new Object[] {origin.getTransactionId(), origin.getSource()})
+                    .toList();
+        });
         when(origins.findByTransactionIdAndUserId(any(), any())).thenAnswer(invocation -> Optional
                 .ofNullable(originRows.get(invocation.<UUID>getArgument(0)))
                 .filter(origin -> origin.getUserId().equals(invocation.getArgument(1))));

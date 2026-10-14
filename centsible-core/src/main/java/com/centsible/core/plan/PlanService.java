@@ -123,8 +123,11 @@ public class PlanService {
     @Transactional
     public PlanView updateDraft(UUID userId, UUID planId, long expectedVersion, String note, List<PlanLine> lines) {
         MonthlyPlan plan = requirePlan(userId, planId, expectedVersion);
-        if (plan.getStatus() != MonthlyPlan.Status.DRAFT) {
+        if (plan.getStatus() == MonthlyPlan.Status.APPROVED) {
             throw new ConflictException("An approved plan cannot be changed.");
+        }
+        if (plan.getStatus() == MonthlyPlan.Status.DISCARDED) {
+            throw new ConflictException("A discarded plan cannot be changed.");
         }
         plan.replace(planNote(note), requireLines(lines, plan.getCurrency()), now());
         return toView(plans.saveAndFlush(plan));
@@ -137,10 +140,37 @@ public class PlanService {
         if (plan.getStatus() == MonthlyPlan.Status.APPROVED) {
             throw new ConflictException("The plan is already approved.");
         }
+        if (plan.getStatus() == MonthlyPlan.Status.DISCARDED) {
+            throw new ConflictException("A discarded plan cannot be approved.");
+        }
         if (plans.existsByUserIdAndMonthStartAndStatus(userId, plan.getMonth().atDay(1), MonthlyPlan.Status.APPROVED)) {
             throw new ConflictException("Another plan for this month is already approved.");
         }
         plan.approve(now());
+        return toView(plans.saveAndFlush(plan));
+    }
+
+    /**
+     * Discards a draft. The plan is kept with status {@code DISCARDED} (plans are never deleted) and can no longer be
+     * edited or approved. Discarding an already discarded plan returns it unchanged; an approved plan cannot be
+     * discarded (409).
+     *
+     * @param expectedVersion optional; when present it must match the current version
+     */
+    @Transactional
+    public PlanView discard(UUID userId, UUID planId, Long expectedVersion) {
+        Objects.requireNonNull(userId, "userId");
+        MonthlyPlan plan = plans.findByIdAndUserId(planId, userId).orElseThrow(() -> new NotFoundException("Plan"));
+        if (expectedVersion != null && plan.getVersion() != expectedVersion) {
+            throw new ObjectOptimisticLockingFailureException(MonthlyPlan.class, planId);
+        }
+        switch (plan.getStatus()) {
+            case APPROVED -> throw new ConflictException("An approved plan cannot be discarded.");
+            case DISCARDED -> {
+                return toView(plan);
+            }
+            case DRAFT -> plan.discard(now());
+        }
         return toView(plans.saveAndFlush(plan));
     }
 
@@ -149,12 +179,22 @@ public class PlanService {
         return toView(plans.findByIdAndUserId(planId, userId).orElseThrow(() -> new NotFoundException("Plan")));
     }
 
+    /** Drafts and approved plans; discarded plans are left out. */
     @Transactional(readOnly = true)
     public List<PlanView> listPlans(UUID userId, YearMonth month) {
+        return listPlans(userId, month, false);
+    }
+
+    /** As {@link #listPlans(UUID, YearMonth)}, including discarded plans when {@code includeDiscarded}. */
+    @Transactional(readOnly = true)
+    public List<PlanView> listPlans(UUID userId, YearMonth month, boolean includeDiscarded) {
         List<MonthlyPlan> found = month == null
                 ? plans.findByUserIdOrderByMonthStartDescCreatedAtAsc(userId)
                 : plans.findByUserIdAndMonthStartOrderByCreatedAtAsc(userId, month.atDay(1));
-        return found.stream().map(PlanService::toView).toList();
+        return found.stream()
+                .filter(plan -> includeDiscarded || plan.getStatus() != MonthlyPlan.Status.DISCARDED)
+                .map(PlanService::toView)
+                .toList();
     }
 
     // ------------------------------------------------------------------ helpers

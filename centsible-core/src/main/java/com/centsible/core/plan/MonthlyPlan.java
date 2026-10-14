@@ -22,14 +22,16 @@ import java.util.UUID;
 
 /**
  * A month's plan. Created as {@link Status#DRAFT}; only an explicit user action approves it, after which neither the
- * plan nor its items change (a database trigger enforces this too). Guarded by {@code @Version}.
+ * plan nor its items change (a database trigger enforces this too). A draft may instead be
+ * {@link Status#DISCARDED}: it is kept (plans are never deleted) but is frozen the same way. Guarded by
+ * {@code @Version}.
  */
 @Entity
 @Table(name = "monthly_plan")
 public class MonthlyPlan {
 
     public enum Status {
-        DRAFT, APPROVED
+        DRAFT, APPROVED, DISCARDED
     }
 
     @Id
@@ -93,6 +95,11 @@ public class MonthlyPlan {
     void approve(Instant now) {
         this.status = Status.APPROVED;
         this.approvedAt = now;
+        this.updatedAt = now;
+    }
+
+    void discard(Instant now) {
+        this.status = Status.DISCARDED;
         this.updatedAt = now;
     }
 

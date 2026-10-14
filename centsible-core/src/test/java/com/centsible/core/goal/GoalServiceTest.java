@@ -83,7 +83,7 @@ class GoalServiceTest {
         // as of 13 Oct: 30 Sep 1,000 (before) + 1 Oct 500 (this month); 20 Oct 9,999 is in the future -> saved 1,500
         SavingsGoal goal = goal("6000", LocalDate.of(2026, 12, 31),
                 LocalDate.of(2026, 9, 30), "1000", LocalDate.of(2026, 10, 1), "500", LocalDate.of(2026, 10, 20), "9999");
-        when(goals.findByUserIdOrderByTargetDateAscCreatedAtAsc(USER)).thenReturn(List.of(goal));
+        when(goals.findByUserIdAndArchivedAtIsNullOrderByTargetDateAscCreatedAtAsc(USER)).thenReturn(List.of(goal));
 
         List<GoalProgress> progress = serviceAt("2026-10-13T00:00:00Z").progressAsOf(USER, LocalDate.of(2026, 10, 13));
 
@@ -125,5 +125,59 @@ class GoalServiceTest {
         service.addContribution(USER, UUID.randomUUID(), IdempotencyKey.of("k3"),
                 new AddContribution(Money.inr("100"), LocalDate.of(2026, 10, 13), null));
         org.mockito.Mockito.verify(idempotent).execute(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void archiving_hides_the_goal_from_safe_to_spend_and_the_default_list() {
+        SavingsGoal active = goal("6000", LocalDate.of(2026, 12, 31));
+        SavingsGoal archived = goal("12000", LocalDate.of(2026, 12, 31), LocalDate.of(2026, 9, 30), "3000");
+        when(goals.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        GoalService service = serviceAt("2026-10-13T00:00:00Z");
+
+        GoalService.GoalView view = service.archive(USER, archived.getId(), 0L);
+
+        assertThat(view.archived()).isTrue();
+        assertThat(view.archivedAt()).isEqualTo(Instant.parse("2026-10-13T00:00:00Z"));
+        assertThat(archived.isArchived()).isTrue();
+        // The repository query for safe-to-spend and the default list returns active goals only.
+        when(goals.findByUserIdAndArchivedAtIsNullOrderByTargetDateAscCreatedAtAsc(USER)).thenReturn(List.of(active));
+        when(goals.findByUserIdOrderByTargetDateAscCreatedAtAsc(USER)).thenReturn(List.of(active, archived));
+
+        // Only the active goal: required = 6,000 / 3 (Oct..Dec) = 2,000 held back this month.
+        assertThat(service.progressAsOf(USER, LocalDate.of(2026, 10, 13))).singleElement()
+                .satisfies(p -> assertThat(p.stillToSaveThisMonth()).isEqualTo(Money.inr("2000")));
+        assertThat(service.list(USER)).extracting(GoalService.GoalView::id).containsExactly(active.getId());
+        assertThat(service.list(USER, true)).extracting(GoalService.GoalView::id)
+                .containsExactly(active.getId(), archived.getId());
+        // Only the explicit includeArchived list reads archived goals.
+        org.mockito.Mockito.verify(goals, org.mockito.Mockito.times(1))
+                .findByUserIdOrderByTargetDateAscCreatedAtAsc(USER);
+    }
+
+    @Test
+    void archiving_twice_is_a_no_op_and_an_archived_goal_cannot_be_edited() {
+        SavingsGoal goal = goal("6000", LocalDate.of(2026, 12, 31));
+        when(goals.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        GoalService service = serviceAt("2026-10-13T00:00:00Z");
+        service.archive(USER, goal.getId(), null);
+
+        GoalService later = serviceAt("2026-10-20T00:00:00Z");
+        assertThat(later.archive(USER, goal.getId(), null).archivedAt())
+                .isEqualTo(Instant.parse("2026-10-13T00:00:00Z"));
+        org.mockito.Mockito.verify(goals, org.mockito.Mockito.times(1)).saveAndFlush(any());
+        assertThatThrownBy(() -> later.update(USER, goal.getId(),
+                new UpdateGoal(0, "Trip", Money.inr("7000"), LocalDate.of(2026, 12, 31))))
+                .isInstanceOf(com.centsible.core.common.ConflictException.class);
+    }
+
+    @Test
+    void archiving_checks_owner_and_version() {
+        SavingsGoal goal = goal("6000", LocalDate.of(2026, 12, 31));
+        GoalService service = serviceAt("2026-10-13T00:00:00Z");
+        assertThatThrownBy(() -> service.archive(OTHER_USER, goal.getId(), null))
+                .isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> service.archive(USER, goal.getId(), 7L))
+                .isInstanceOf(org.springframework.orm.ObjectOptimisticLockingFailureException.class);
+        assertThat(goal.isArchived()).isFalse();
     }
 }

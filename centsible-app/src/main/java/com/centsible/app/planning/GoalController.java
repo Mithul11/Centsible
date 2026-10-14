@@ -5,6 +5,7 @@ import com.centsible.app.planning.PlanningDtos.ContributionRequest;
 import com.centsible.app.planning.PlanningDtos.ContributionResponse;
 import com.centsible.app.planning.PlanningDtos.CreateGoalRequest;
 import com.centsible.app.planning.PlanningDtos.GoalResponse;
+import com.centsible.app.planning.PlanningDtos.OptionalVersionRequest;
 import com.centsible.app.planning.PlanningDtos.UpdateGoalRequest;
 import com.centsible.app.security.CurrentUser;
 import com.centsible.core.goal.GoalService;
@@ -27,6 +28,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
@@ -54,10 +56,12 @@ public class GoalController {
                 .buildAndExpand(view.id()).toUri()).body(GoalResponse.from(view));
     }
 
+    /** Active goals; archived goals too when {@code includeArchived=true}. */
     @GetMapping
     @PreAuthorize("hasAuthority('SCOPE_budget:read')")
-    public List<GoalResponse> list(Authentication authentication) {
-        return goals.list(CurrentUser.id(authentication)).stream().map(GoalResponse::from).toList();
+    public List<GoalResponse> list(@RequestParam(defaultValue = "false") boolean includeArchived,
+                                   Authentication authentication) {
+        return goals.list(CurrentUser.id(authentication), includeArchived).stream().map(GoalResponse::from).toList();
     }
 
     @GetMapping("/{id}")
@@ -75,6 +79,18 @@ public class GoalController {
                 current.progress().target().currency().getCurrencyCode());
         return GoalResponse.from(goals.update(CurrentUser.id(authentication), id,
                 new UpdateGoal(request.expectedVersion(), request.name(), target, request.targetDate())));
+    }
+
+    /**
+     * Archives the goal: it keeps its contributions but is left out of safe-to-spend and the default list, and can no
+     * longer be edited. Archiving again returns it unchanged. The body is optional ({@code expectedVersion}).
+     */
+    @PostMapping("/{id}/archive")
+    @PreAuthorize("hasAuthority('SCOPE_budget:write')")
+    public GoalResponse archive(@PathVariable UUID id,
+                                @Valid @RequestBody(required = false) OptionalVersionRequest request,
+                                Authentication authentication) {
+        return GoalResponse.from(goals.archive(CurrentUser.id(authentication), id, OptionalVersionRequest.of(request)));
     }
 
     /** Moves money towards (or, negative, away from) the goal; needs an Idempotency-Key. */

@@ -13,7 +13,11 @@ import java.time.LocalDate;
 import java.util.Currency;
 import java.util.UUID;
 
-/** A savings goal. The saved amount is derived from its contributions, never stored. Guarded by {@code @Version}. */
+/**
+ * A savings goal. The saved amount is derived from its contributions, never stored. Guarded by {@code @Version}.
+ * An archived goal ({@code archivedAt} set) is kept with its contributions but no longer counts towards
+ * safe-to-spend and is hidden from the default goal list.
+ */
 @Entity
 @Table(name = "savings_goal")
 public class SavingsGoal {
@@ -42,6 +46,9 @@ public class SavingsGoal {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    @Column(name = "archived_at")
+    private Instant archivedAt;
+
     @Version
     private Long version;
 
@@ -64,6 +71,19 @@ public class SavingsGoal {
         this.targetAmount = newTarget.toBigDecimal();
         this.targetDate = newTargetDate;
         this.updatedAt = now;
+    }
+
+    void archive(Instant now) {
+        this.archivedAt = now;
+        this.updatedAt = now;
+    }
+
+    public boolean isArchived() {
+        return archivedAt != null;
+    }
+
+    public Instant getArchivedAt() {
+        return archivedAt;
     }
 
     public UUID getId() {

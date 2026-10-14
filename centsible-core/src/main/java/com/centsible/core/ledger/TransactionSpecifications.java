@@ -57,7 +57,42 @@ final class TransactionSpecifications {
                         cb.equal(cb.lower(root.get("category")), category),
                         cb.exists(splitMatch)));
             }
+            if (filter.uncategorized()) {
+                // Expenses and incomes with no category of their own and no categorised split.
+                Subquery<UUID> categorisedSplit = query.subquery(UUID.class);
+                Root<TransactionSplit> split = categorisedSplit.from(TransactionSplit.class);
+                categorisedSplit.select(split.get("id")).where(
+                        cb.equal(split.get("transaction"), root),
+                        cb.isNotNull(split.get("category")));
+                predicates.add(root.get("kind").in(TransactionKind.EXPENSE, TransactionKind.INCOME));
+                predicates.add(cb.isNull(root.get("category")));
+                predicates.add(cb.not(cb.exists(categorisedSplit)));
+            }
+            if (filter.text() != null) {
+                // Bound as a parameter; the user's % and _ are escaped so they match literally.
+                predicates.add(cb.like(cb.lower(root.get("description")), containsPattern(filter.text()),
+                        LIKE_ESCAPE));
+            }
             return cb.and(predicates.toArray(Predicate[]::new));
         };
+    }
+
+    static final char LIKE_ESCAPE = '\\';
+
+    /**
+     * A LIKE pattern matching {@code text} anywhere, case-insensitively (the caller lowers the column too).
+     * The escape character itself, {@code %} and {@code _} are escaped, so the user's text is never a wildcard.
+     */
+    static String containsPattern(String text) {
+        String lowered = text.toLowerCase(Locale.ROOT);
+        StringBuilder pattern = new StringBuilder(lowered.length() + 8).append('%');
+        for (int i = 0; i < lowered.length(); i++) {
+            char c = lowered.charAt(i);
+            if (c == LIKE_ESCAPE || c == '%' || c == '_') {
+                pattern.append(LIKE_ESCAPE);
+            }
+            pattern.append(c);
+        }
+        return pattern.append('%').toString();
     }
 }

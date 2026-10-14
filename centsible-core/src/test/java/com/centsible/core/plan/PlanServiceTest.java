@@ -225,4 +225,59 @@ class PlanServiceTest {
         assertThatThrownBy(() -> service.listEvents(USER, from, from.plusDays(3661)))
                 .isInstanceOf(DomainValidationException.class);
     }
+
+    @Test
+    void a_draft_can_be_discarded_and_is_then_frozen() {
+        MonthlyPlan plan = storedDraft();
+
+        PlanView discarded = service.discard(USER, plan.getId(), 0L);
+
+        assertThat(discarded.status()).isEqualTo(MonthlyPlan.Status.DISCARDED);
+        assertThat(discarded.approvedAt()).isNull();
+        assertThat(discarded.lines()).hasSize(3);
+        assertThatThrownBy(() -> service.updateDraft(USER, plan.getId(), 0, null, lines()))
+                .isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> service.approve(USER, plan.getId(), 0)).isInstanceOf(ConflictException.class);
+        verify(plans, times(1)).saveAndFlush(any());
+    }
+
+    @Test
+    void discarding_twice_returns_the_discarded_plan_without_writing() {
+        MonthlyPlan plan = storedDraft();
+        service.discard(USER, plan.getId(), null);
+        assertThat(service.discard(USER, plan.getId(), null).status()).isEqualTo(MonthlyPlan.Status.DISCARDED);
+        verify(plans, times(1)).saveAndFlush(any());
+    }
+
+    @Test
+    void an_approved_plan_cannot_be_discarded() {
+        MonthlyPlan plan = storedDraft();
+        service.approve(USER, plan.getId(), 0);
+
+        assertThatThrownBy(() -> service.discard(USER, plan.getId(), null)).isInstanceOf(ConflictException.class);
+        assertThat(plan.getStatus()).isEqualTo(MonthlyPlan.Status.APPROVED);
+    }
+
+    @Test
+    void discard_checks_owner_and_version() {
+        MonthlyPlan plan = storedDraft();
+        assertThatThrownBy(() -> service.discard(OTHER_USER, plan.getId(), null))
+                .isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> service.discard(USER, plan.getId(), 3L))
+                .isInstanceOf(ObjectOptimisticLockingFailureException.class);
+        assertThat(plan.getStatus()).isEqualTo(MonthlyPlan.Status.DRAFT);
+        verify(plans, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void discarded_plans_are_listed_only_on_request() {
+        MonthlyPlan kept = storedDraft();
+        MonthlyPlan dropped = storedDraft();
+        service.discard(USER, dropped.getId(), null);
+        when(plans.findByUserIdOrderByMonthStartDescCreatedAtAsc(USER)).thenReturn(List.of(kept, dropped));
+
+        assertThat(service.listPlans(USER, null)).extracting(PlanView::id).containsExactly(kept.getId());
+        assertThat(service.listPlans(USER, null, true)).extracting(PlanView::id)
+                .containsExactly(kept.getId(), dropped.getId());
+    }
 }
