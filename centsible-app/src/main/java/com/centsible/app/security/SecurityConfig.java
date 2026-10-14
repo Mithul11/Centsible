@@ -1,5 +1,6 @@
 package com.centsible.app.security;
 
+import com.centsible.app.pat.PersonalAccessTokenAuthentication;
 import com.centsible.app.pat.PersonalAccessTokenAuthenticationProvider;
 import com.centsible.app.pat.PersonalAccessTokenService;
 import com.centsible.app.security.ratelimit.AuthRateLimitFilter;
@@ -15,6 +16,8 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.authentication.AuthenticationManagerResolver;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -31,6 +34,7 @@ import org.springframework.security.oauth2.server.resource.web.authentication.Be
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 
 /**
  * Stateless bearer-token security. Session JWTs and personal access tokens are both sent as
@@ -44,6 +48,9 @@ public class SecurityConfig {
     public static final String SCOPE_AUTHORITY_PREFIX = "SCOPE_";
     /** Granted only to interactive session tokens, never to PATs. Required for token management. */
     public static final String SESSION_AUTHORITY = "AUTH_SESSION";
+
+    /** The MCP endpoint (centsible-mcp); it exists only when centsible.mcp.enabled=true. */
+    static final String[] MCP_PATHS = {"/mcp", "/mcp/**"};
 
     private static final String PAT_BEARER_PREFIX = "Bearer " + PersonalAccessTokenService.TOKEN_PREFIX;
 
@@ -71,6 +78,8 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                         .requestMatchers("/api/tokens/**").hasAuthority(SESSION_AUTHORITY)
+                        // Optional MCP server: personal access tokens only, never session JWTs.
+                        .requestMatchers(MCP_PATHS).access(personalAccessTokenOnly())
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .authenticationManagerResolver(bearerAuthenticationManagerResolver(jwtDecoder, patProvider))
@@ -96,6 +105,11 @@ public class SecurityConfig {
             problemWriter.write(request, response, ProblemDetail.forStatusAndDetail(
                     HttpStatus.FORBIDDEN, "You do not have permission to perform this action."));
         };
+    }
+
+    private static AuthorizationManager<RequestAuthorizationContext> personalAccessTokenOnly() {
+        return (authentication, context) ->
+                new AuthorizationDecision(authentication.get() instanceof PersonalAccessTokenAuthentication);
     }
 
     @Bean

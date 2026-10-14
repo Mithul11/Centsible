@@ -107,6 +107,10 @@ centsible:
   mcp:
     # Optional MCP server (centsible-mcp). Off unless explicitly enabled.
     enabled: ${CENTSIBLE_MCP_ENABLED:false}
+    # Per-user limit on MCP tool calls (Redis, fails closed).
+    rate-limit:
+      capacity: 60
+      period: 1m
   security:
     tokens:
       issuer: centsible
