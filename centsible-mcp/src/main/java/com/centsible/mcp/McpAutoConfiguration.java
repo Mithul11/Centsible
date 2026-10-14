@@ -1,6 +1,7 @@
 package com.centsible.mcp;
 
 import com.centsible.core.audit.ToolAuditLog;
+import com.centsible.tools.DealsTools;
 import com.centsible.tools.FinanceTools;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.modelcontextprotocol.json.jackson.JacksonMcpJsonMapper;
@@ -21,6 +22,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -51,9 +53,11 @@ public class McpAutoConfiguration {
                 .build();
     }
 
-    /** One MCP tool per FinanceTools method, each scoped, audited and rate limited per user. */
+    /** One MCP tool per FinanceTools and DealsTools method, each scoped, audited and rate limited per user. */
     @Bean
-    public List<SyncToolSpecification> centsibleMcpTools(FinanceTools financeTools, ToolAuditLog audit,
+    public List<SyncToolSpecification> centsibleMcpTools(FinanceTools financeTools,
+                                                         ObjectProvider<DealsTools> dealsTools,
+                                                         ToolAuditLog audit,
                                                          ObjectProvider<McpCallLimiter> limiter,
                                                          McpProperties properties) {
         McpCallLimiter callLimiter = limiter.getIfAvailable(() -> {
@@ -62,7 +66,9 @@ public class McpAutoConfiguration {
                 throw new IllegalStateException("no MCP rate limiter");
             };
         });
-        ToolCallback[] callbacks = MethodToolCallbackProvider.builder().toolObjects(financeTools).build()
+        List<Object> toolObjects = new ArrayList<>(List.of(financeTools));
+        dealsTools.ifAvailable(toolObjects::add);
+        ToolCallback[] callbacks = MethodToolCallbackProvider.builder().toolObjects(toolObjects.toArray()).build()
                 .getToolCallbacks();
         return Arrays.stream(callbacks)
                 .<ToolCallback>map(callback -> new ScopedMcpToolCallback(callback, audit, callLimiter,

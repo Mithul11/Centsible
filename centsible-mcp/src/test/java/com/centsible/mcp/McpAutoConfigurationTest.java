@@ -1,6 +1,7 @@
 package com.centsible.mcp;
 
 import com.centsible.core.audit.ToolAuditLog;
+import com.centsible.tools.DealsTools;
 import com.centsible.tools.FinanceTools;
 import com.centsible.tools.ToolScopes;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
@@ -39,6 +40,7 @@ class McpAutoConfigurationTest {
             .withInitializer(context -> new McpEnvironmentPostProcessor()
                     .postProcessEnvironment(context.getEnvironment(), null))
             .withBean(FinanceTools.class, () -> mock(FinanceTools.class))
+            .withBean(DealsTools.class, () -> mock(DealsTools.class))
             .withBean(ToolAuditLog.class, () -> mock(ToolAuditLog.class))
             .withConfiguration(AutoConfigurations.of(McpAutoConfiguration.class,
                     McpServerObjectMapperAutoConfiguration.class, McpServerAutoConfiguration.class,
