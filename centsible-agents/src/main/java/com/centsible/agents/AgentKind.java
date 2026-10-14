@@ -4,7 +4,8 @@ package com.centsible.agents;
 public enum AgentKind {
     CATEGORIZER("categorizer"),
     INSIGHTS("insights"),
-    PLANNER("planner");
+    PLANNER("planner"),
+    DEALS("deals");
 
     private final String agentName;
 

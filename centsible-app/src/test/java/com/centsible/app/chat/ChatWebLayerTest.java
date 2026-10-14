@@ -123,7 +123,7 @@ class ChatWebLayerTest {
         mvc.perform(post("/api/chat").contentType(MediaType.APPLICATION_JSON).content(BALANCE))
                 .andExpect(status().isUnauthorized());
         mvc.perform(post("/api/chat").header(HttpHeaders.AUTHORIZATION,
-                                bearer(givenPat(EnumSet.of(Scope.BUDGET_WRITE, Scope.DEALS_SEARCH))))
+                                bearer(givenPat(EnumSet.of(Scope.BUDGET_WRITE, Scope.IMPORT_RUN))))
                         .contentType(MediaType.APPLICATION_JSON).content(BALANCE))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(gateway, rateLimiter);

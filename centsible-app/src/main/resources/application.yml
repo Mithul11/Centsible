@@ -90,6 +90,20 @@ centsible:
     fetch-interval: PT15M
     max-messages-per-run: 50
     initial-lookback: P7D
+  deals:
+    # Deals agent web search: tavily, brave or none (default; deals questions get a "not configured" reply).
+    # Only the search API's result fields are used; no store page is ever fetched.
+    provider: ${CENTSIBLE_SEARCH_PROVIDER:none}
+    tavily-api-key: ${TAVILY_API_KEY:}
+    brave-api-key: ${BRAVE_SEARCH_API_KEY:}
+    connect-timeout: 3s
+    read-timeout: 8s
+    max-response-bytes: 262144
+    watch:
+      # Daily watchlist price check with in-app alerts. Off unless enabled.
+      enabled: ${CENTSIBLE_DEALS_WATCH_ENABLED:false}
+      cron: "0 0 9 * * *"
+      zone: Asia/Kolkata
   mcp:
     # Optional MCP server (centsible-mcp). Off unless explicitly enabled.
     enabled: ${CENTSIBLE_MCP_ENABLED:false}

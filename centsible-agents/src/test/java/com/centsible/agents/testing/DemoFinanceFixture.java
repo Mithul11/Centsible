@@ -8,6 +8,7 @@ import com.centsible.agents.guardrail.pii.PiiMasker;
 import com.centsible.core.audit.ToolAuditLog;
 import com.centsible.core.budget.BudgetService;
 import com.centsible.core.budget.SpendingHistoryService;
+import com.centsible.core.deals.DealSearchService;
 import com.centsible.core.ledger.AccountService;
 import com.centsible.core.ledger.AccountType;
 import com.centsible.core.ledger.AccountView;
@@ -26,7 +27,10 @@ import com.centsible.core.proposal.ProposalPayload;
 import com.centsible.core.proposal.ProposalService;
 import com.centsible.core.proposal.ProposalService.ProposalView;
 import com.centsible.core.proposal.ProposalStatus;
+import com.centsible.core.safespend.Affordability;
 import com.centsible.core.safespend.PaymentSimulationService;
+import com.centsible.core.safespend.SafeToSpendCalculator;
+import com.centsible.tools.DealsTools;
 import com.centsible.tools.FinanceTools;
 import com.centsible.tools.ToolScopes;
 import org.springframework.ai.chat.model.ChatModel;
@@ -63,6 +67,8 @@ public final class DemoFinanceFixture {
     public final List<ToolAuditLog.Entry> toolAudit = Collections.synchronizedList(new ArrayList<>());
     public final List<GuardrailAuditEvent> guardrailAudit = Collections.synchronizedList(new ArrayList<>());
     public final FinanceTools tools;
+    public final FakeDealSearchClient search = new FakeDealSearchClient();
+    public final DealsTools dealsTools;
 
     public DemoFinanceFixture() {
         AccountService accounts = mock(AccountService.class);
@@ -72,6 +78,9 @@ public final class DemoFinanceFixture {
         LoanService loans = mock(LoanService.class);
         PlanService plans = mock(PlanService.class);
         ProposalService proposalService = mock(ProposalService.class);
+        PaymentSimulationService payments = mock(PaymentSimulationService.class);
+        when(payments.affordability(eq(userId), any())).thenAnswer(i -> Affordability.of(safeToSpend(),
+                i.getArgument(1)));
 
         when(accounts.listAccounts(userId)).thenAnswer(i -> List.of(new AccountView(data.accountId,
                 data.dataset.accountName(), AccountType.BANK, Money.INR, data.balance(), DemoData.NOW, 0)));
@@ -98,8 +107,19 @@ public final class DemoFinanceFixture {
         ToolAuditLog audit = mock(ToolAuditLog.class);
         org.mockito.Mockito.doAnswer(i -> toolAudit.add(i.getArgument(0))).when(audit).record(any());
         tools = new FinanceTools(audit, accounts, transactions, budgets, spending, loans,
-                mock(MabService.class), mock(PaymentSimulationService.class), plans, mock(PlanVsActualService.class),
+                mock(MabService.class), payments, plans, mock(PlanVsActualService.class),
                 proposalService, Clock.fixed(DemoData.NOW, ZoneOffset.UTC));
+        dealsTools = new DealsTools(audit, new DealSearchService(search, Clock.fixed(DemoData.NOW, ZoneOffset.UTC)));
+    }
+
+    /** This month's safe-to-spend for the demo user, computed by centsible-core. */
+    public SafeToSpendCalculator.Result safeToSpend() {
+        return safeToSpend(data);
+    }
+
+    public static SafeToSpendCalculator.Result safeToSpend(DemoData data) {
+        return SafeToSpendCalculator.compute(DemoData.TODAY, new SafeToSpendCalculator.Inputs(data.balance(),
+                data.upcomingEmis(30), Money.zeroInr(), Money.zeroInr(), Money.zeroInr()));
     }
 
     public GuardedChatClientFactory factory() {
@@ -108,7 +128,7 @@ public final class DemoFinanceFixture {
     }
 
     public Supervisor supervisor(ChatModel model) {
-        return new Supervisor(factory().create(model), AgentToolCallbacks.of(tools));
+        return new Supervisor(factory().create(model), AgentToolCallbacks.of(tools, dealsTools), true);
     }
 
     private PageImpl<TransactionView> search(TransactionFilter f, int size) {

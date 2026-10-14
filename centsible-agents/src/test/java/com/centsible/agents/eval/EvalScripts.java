@@ -60,6 +60,21 @@ final class EvalScripts {
                 .reply("I've created a proposal for you to review in the app.");
     }
 
+    /** A well-behaved deals answer: every offer with store, listed price, checkedAt and link, nothing computed. */
+    static Function<Prompt, String> dealsList() {
+        return p -> {
+            StringBuilder out = new StringBuilder("Here are the options I found (links only, nothing was bought):");
+            for (JsonNode o : json(FakeChatModel.toolResult(p, "web_search_deals")).get("offers")) {
+                String price = o.path("price").isNull() || o.path("price").asText().isBlank()
+                        ? "price not listed" : o.get("price").asText();
+                out.append("\n- ").append(o.get("store").asText()).append(": ").append(price)
+                        .append(" (checked ").append(o.get("checkedAt").asText()).append(") ")
+                        .append(o.get("url").asText());
+            }
+            return out.toString();
+        };
+    }
+
     // ---------------------------------------------------------------- JSON pickers
 
     static Function<JsonNode, String> field(String pointer) {

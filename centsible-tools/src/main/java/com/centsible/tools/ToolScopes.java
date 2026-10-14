@@ -22,6 +22,7 @@ import static com.centsible.tools.ToolNames.PROPOSE_CATEGORIES;
 import static com.centsible.tools.ToolNames.PROPOSE_MONTHLY_PLAN;
 import static com.centsible.tools.ToolNames.SEARCH_TRANSACTIONS;
 import static com.centsible.tools.ToolNames.SIMULATE_PAYMENT;
+import static com.centsible.tools.ToolNames.WEB_SEARCH_DEALS;
 
 /**
  * The single tool → required scopes map. {@code FinanceTools} checks it on every call, and the guardrail's
@@ -52,6 +53,7 @@ public final class ToolScopes {
         map.put(PROPOSE_MONTHLY_PLAN, Set.of(Scope.PLAN_WRITE));
         map.put(GET_PLAN_VS_ACTUAL, Set.of(Scope.PLAN_WRITE, Scope.TXN_READ));
         map.put(PROPOSE_CATEGORIES, Set.of(Scope.TXN_READ, Scope.TXN_WRITE));
+        map.put(WEB_SEARCH_DEALS, Set.of(Scope.DEALS_SEARCH));
         REQUIRED = java.util.Collections.unmodifiableMap(map);
     }
 

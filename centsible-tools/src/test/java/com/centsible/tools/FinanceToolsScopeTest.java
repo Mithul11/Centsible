@@ -65,7 +65,8 @@ class FinanceToolsScopeTest {
         List<String> annotated = toolMethods().map(m -> m.getAnnotation(Tool.class).name()).toList();
         assertThat(annotated).doesNotHaveDuplicates();
         assertThat(annotated).containsExactlyInAnyOrderElementsOf(ToolScopes.required().keySet());
-        assertThat(ToolCalls.all().keySet()).containsExactlyInAnyOrderElementsOf(annotated);
+        assertThat(ToolCalls.all().keySet()).containsExactlyInAnyOrderElementsOf(
+                annotated.stream().filter(n -> !n.equals(ToolNames.WEB_SEARCH_DEALS)).toList());
         ToolScopes.required().values().forEach(scopes -> assertThat(scopes).isNotEmpty());
     }
 
@@ -95,6 +96,8 @@ class FinanceToolsScopeTest {
     }
 
     static Stream<Method> toolMethods() {
-        return Arrays.stream(FinanceTools.class.getDeclaredMethods()).filter(m -> m.isAnnotationPresent(Tool.class));
+        return Stream.concat(Arrays.stream(FinanceTools.class.getDeclaredMethods()),
+                        Arrays.stream(DealsTools.class.getDeclaredMethods()))
+                .filter(m -> m.isAnnotationPresent(Tool.class));
     }
 }

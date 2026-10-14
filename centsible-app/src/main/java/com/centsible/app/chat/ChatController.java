@@ -47,7 +47,7 @@ public class ChatController {
 
     @PostMapping("/chat")
     @PreAuthorize("hasAnyAuthority('SCOPE_txn:read', 'SCOPE_txn:write', 'SCOPE_budget:read', 'SCOPE_loan:read',"
-            + " 'SCOPE_plan:write')")
+            + " 'SCOPE_plan:write', 'SCOPE_deals:search')")
     public SseEmitter chat(@Valid @RequestBody ChatRequest request, Authentication authentication) {
         Supervisor supervisor = gateway.supervisor().orElseThrow(ChatUnavailableException::new);
         UUID userId = CurrentUser.id(authentication);

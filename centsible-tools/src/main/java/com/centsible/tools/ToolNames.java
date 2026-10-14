@@ -17,6 +17,8 @@ public final class ToolNames {
     public static final String PROPOSE_CATEGORIES = "propose_categories";
     public static final String PROPOSE_MONTHLY_PLAN = "propose_monthly_plan";
     public static final String GET_PLAN_VS_ACTUAL = "get_plan_vs_actual";
+    /** In {@code DealsTools}: web search for product offers (links only). */
+    public static final String WEB_SEARCH_DEALS = "web_search_deals";
 
     private ToolNames() {
     }

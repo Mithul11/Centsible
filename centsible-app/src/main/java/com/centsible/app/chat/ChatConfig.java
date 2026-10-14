@@ -5,6 +5,7 @@ import com.centsible.agents.chat.Supervisor;
 import com.centsible.agents.guardrail.GuardedChatClientFactory;
 import com.centsible.agents.guardrail.audit.LoggingGuardrailAuditSink;
 import com.centsible.agents.guardrail.pii.PiiMasker;
+import com.centsible.tools.DealsTools;
 import com.centsible.tools.FinanceTools;
 import com.centsible.tools.ToolScopes;
 import org.slf4j.Logger;
@@ -27,7 +28,8 @@ public class ChatConfig {
     private static final Logger log = LoggerFactory.getLogger(ChatConfig.class);
 
     @Bean
-    public ChatGateway chatGateway(ObjectProvider<ChatModel> chatModels, FinanceTools financeTools) {
+    public ChatGateway chatGateway(ObjectProvider<ChatModel> chatModels, FinanceTools financeTools,
+                                   DealsTools dealsTools) {
         ChatModel model = chatModels.getIfUnique();
         if (model == null) {
             log.info("No LLM provider configured (CENTSIBLE_LLM_PROVIDER=none); /api/chat answers 503.");
@@ -35,6 +37,7 @@ public class ChatConfig {
         }
         GuardedChatClientFactory factory = new GuardedChatClientFactory(PiiMasker.withDefaultDetectors(),
                 ToolScopes.authorizer(), new LoggingGuardrailAuditSink(), ToolCallingManager.builder().build());
-        return ChatGateway.of(new Supervisor(factory.create(model), AgentToolCallbacks.of(financeTools)));
+        return ChatGateway.of(new Supervisor(factory.create(model), AgentToolCallbacks.of(financeTools, dealsTools),
+                dealsTools.searchEnabled()));
     }
 }

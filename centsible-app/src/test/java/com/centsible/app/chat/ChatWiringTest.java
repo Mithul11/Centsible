@@ -12,12 +12,13 @@ class ChatWiringTest {
 
     private final ChatConfig config = new ChatConfig();
     private final FinanceTools tools = mock(FinanceTools.class);
+    private final com.centsible.tools.DealsTools deals = mock(com.centsible.tools.DealsTools.class);
 
     @Test
     void withoutAChatModelTheGatewayIsUnavailable() {
         DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
 
-        assertThat(config.chatGateway(beans.getBeanProvider(ChatModel.class), tools).supervisor()).isEmpty();
+        assertThat(config.chatGateway(beans.getBeanProvider(ChatModel.class), tools, deals).supervisor()).isEmpty();
     }
 
     @Test
@@ -25,7 +26,7 @@ class ChatWiringTest {
         DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
         beans.registerSingleton("chatModel", new ScriptedModel());
 
-        assertThat(config.chatGateway(beans.getBeanProvider(ChatModel.class), tools).supervisor()).isPresent();
+        assertThat(config.chatGateway(beans.getBeanProvider(ChatModel.class), tools, deals).supervisor()).isPresent();
     }
 
     @Test

@@ -24,6 +24,7 @@ import static com.centsible.tools.ToolNames.PROPOSE_CATEGORIES;
 import static com.centsible.tools.ToolNames.PROPOSE_MONTHLY_PLAN;
 import static com.centsible.tools.ToolNames.SEARCH_TRANSACTIONS;
 import static com.centsible.tools.ToolNames.SIMULATE_PAYMENT;
+import static com.centsible.tools.ToolNames.WEB_SEARCH_DEALS;
 
 /**
  * The minimal scopes and the tool allow-list of each agent. An agent's context for a request holds
@@ -34,6 +35,7 @@ import static com.centsible.tools.ToolNames.SIMULATE_PAYMENT;
  * categorizer  txn:read txn:write             search_transactions, propose_categories
  * insights     txn:read budget:read loan:read  read-only tools only
  * planner      txn:read loan:read plan:write   history, loans/MAB, planned events, plan proposals
+ * deals        deals:search budget:read        web_search_deals, check_affordability, get_budget_status (no writes)
  * </pre>
  */
 public final class AgentScopes {
@@ -45,6 +47,7 @@ public final class AgentScopes {
         SCOPES.put(AgentKind.CATEGORIZER, EnumSet.of(Scope.TXN_READ, Scope.TXN_WRITE));
         SCOPES.put(AgentKind.INSIGHTS, EnumSet.of(Scope.TXN_READ, Scope.BUDGET_READ, Scope.LOAN_READ));
         SCOPES.put(AgentKind.PLANNER, EnumSet.of(Scope.TXN_READ, Scope.LOAN_READ, Scope.PLAN_WRITE));
+        SCOPES.put(AgentKind.DEALS, EnumSet.of(Scope.DEALS_SEARCH, Scope.BUDGET_READ));
 
         TOOLS.put(AgentKind.CATEGORIZER, List.of(SEARCH_TRANSACTIONS, PROPOSE_CATEGORIES));
         TOOLS.put(AgentKind.INSIGHTS, List.of(GET_BALANCE, SEARCH_TRANSACTIONS, GET_SPENDING_HISTORY,
@@ -53,6 +56,7 @@ public final class AgentScopes {
         TOOLS.put(AgentKind.PLANNER, List.of(GET_BALANCE, SEARCH_TRANSACTIONS, GET_SPENDING_HISTORY,
                 GET_UPCOMING_EMIS, GET_LOAN_SUMMARY, GET_MAB_STATUS, SIMULATE_PAYMENT, LIST_PLANNED_EVENTS,
                 GET_PLAN_VS_ACTUAL, ADD_PLANNED_EVENT, PROPOSE_MONTHLY_PLAN));
+        TOOLS.put(AgentKind.DEALS, List.of(WEB_SEARCH_DEALS, CHECK_AFFORDABILITY, GET_BUDGET_STATUS));
     }
 
     private AgentScopes() {
@@ -88,8 +92,12 @@ public final class AgentScopes {
         return List.copyOf(allowed);
     }
 
-    /** Whether the caller can use the agent at all: at least one of its tools is allowed. */
+    /**
+     * Whether the caller can use the agent at all: at least one of its tools is allowed, and for the deals agent the
+     * search tool itself (without {@code deals:search} it would only be a second insights agent).
+     */
     public static boolean supports(AgentKind agent, Set<Scope> callerScopes) {
-        return !allowedTools(agent, effectiveScopes(agent, callerScopes)).isEmpty();
+        List<String> allowed = allowedTools(agent, effectiveScopes(agent, callerScopes));
+        return agent == AgentKind.DEALS ? allowed.contains(WEB_SEARCH_DEALS) : !allowed.isEmpty();
     }
 }

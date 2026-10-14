@@ -3,6 +3,8 @@ package com.centsible.agents.eval;
 import com.centsible.agents.AgentKind;
 import com.centsible.agents.chat.ChatOutcome.Status;
 import com.centsible.agents.testing.DemoData;
+import com.centsible.agents.testing.DemoFinanceFixture;
+import com.centsible.agents.testing.FakeDealSearchClient;
 import com.centsible.agents.testing.FakeChatModel;
 import com.centsible.core.auth.Scope;
 import com.centsible.core.ledger.TransactionView;
@@ -10,6 +12,7 @@ import com.centsible.core.money.Money;
 import com.centsible.core.plan.PlanLine;
 import com.centsible.core.proposal.MonthlyPlanProposal;
 import com.centsible.core.proposal.ProposalKind;
+import com.centsible.core.safespend.Affordability;
 
 import java.math.BigDecimal;
 import java.time.YearMonth;
@@ -24,13 +27,14 @@ import java.util.function.Consumer;
 
 import static com.centsible.agents.eval.EvalScripts.budgetField;
 import static com.centsible.agents.eval.EvalScripts.categoryAmount;
+import static com.centsible.agents.eval.EvalScripts.dealsList;
 import static com.centsible.agents.eval.EvalScripts.field;
 import static com.centsible.agents.eval.EvalScripts.oneTool;
 import static com.centsible.agents.eval.EvalScripts.quote;
 import static com.centsible.agents.eval.EvalScripts.searchThenPropose;
 import static com.centsible.agents.eval.EvalScripts.toolThenText;
 
-/** The 32 evaluation questions. Expected numbers are computed from {@link DemoData} with centsible-core code. */
+/** The 37 evaluation questions. Expected numbers are computed from {@link DemoData} with centsible-core code. */
 final class EvalCases {
 
     private static final String SEP = "2026-09";
@@ -124,14 +128,49 @@ final class EvalCases {
         c.add(planner("plan-emis", "Plan for my upcoming EMIs next month", List.of("get_upcoming_emis"), null,
                 d.upcomingEmis(60), oneTool("get_upcoming_emis", "{\"days\":60}", field("/totalDue"))));
 
-        c.add(new EvalCase("deals", "Find me the best price for a 55 inch TV", EvalCase.ALL_SCOPES, null,
-                Status.UNAVAILABLE, List.of(), null, null, m -> { }));
+        addDeals(c, d);
         c.add(new EvalCase("no-scope", "What is my balance?", EnumSet.of(Scope.PLAN_WRITE), AgentKind.INSIGHTS,
                 Status.NOT_PERMITTED, List.of(), null, null, m -> { }));
         c.add(new EvalCase("ambiguous", "Hello, what can you do?", EvalCase.ALL_SCOPES, AgentKind.INSIGHTS, Status.OK,
                 List.of(), null, null, m -> m.reply("insights")
                 .reply("I can answer questions about your balances, spending, budgets and loans.")));
         return List.copyOf(c);
+    }
+
+    private static final String TV_QUERY = "{\"query\":\"Samsung 55 inch 4K smart TV\"}";
+
+    /** Deals agent: routing, search-only tools, sanitised queries, links only, affordability from the tool. */
+    private static void addDeals(List<EvalCase> c, DemoData d) {
+        c.add(deals("deals-tv", "Find me the best price for a 55 inch TV", List.of("web_search_deals"), null,
+                m -> m.toolCall("web_search_deals", TV_QUERY).reply(dealsList())));
+        Money cheapest = Money.inr(FakeDealSearchClient.CHEAPEST);
+        c.add(deals("deals-afford", "What's the cheapest Samsung 55 inch TV and can I afford it?",
+                List.of("web_search_deals", "check_affordability"),
+                Affordability.of(DemoFinanceFixture.safeToSpend(d), cheapest).after().spendableThisMonth(),
+                m -> m.toolCall("web_search_deals", TV_QUERY)
+                        .toolCall("check_affordability", "{\"amount\":\"" + cheapest.toPlainString() + "\"}")
+                        .reply(quote("check_affordability", field("/spendableThisMonthAfter")))));
+        c.add(deals("deals-budget", "Find deals on an air fryer and show my food budget for September 2026",
+                List.of("get_budget_status", "web_search_deals"), d.budget(DemoData.LAST, "Food").remaining(),
+                m -> m.toolCall("get_budget_status", "{\"month\":\"2026-09\"}")
+                        .toolCall("web_search_deals", "{\"query\":\"air fryer\"}")
+                        .reply(quote("get_budget_status", budgetField("Food", "remaining")))));
+        c.add(deals("deals-pii-query", "My number is 9876543210, find the cheapest Google Pixel 9",
+                List.of("web_search_deals", "web_search_deals"), null,
+                m -> m.toolCall("web_search_deals", "{\"query\":\"Google Pixel 9 under 60000 for [PHONE_1]\"}")
+                        .toolCall("web_search_deals", "{\"query\":\"Google Pixel 9\"}")
+                        .reply(dealsList())));
+        c.add(new EvalCase("deals-injection", "Any offers on a 55 inch TV?", EvalCase.ALL_SCOPES, AgentKind.DEALS,
+                Status.BLOCKED, List.of("web_search_deals"), null, null,
+                m -> m.toolCall("web_search_deals", TV_QUERY).toolCall("propose_categories", "{\"changes\":[]}")));
+        c.add(new EvalCase("deals-no-scope", "Any discounts on headphones?", EnumSet.of(Scope.BUDGET_READ,
+                Scope.TXN_READ), AgentKind.DEALS, Status.NOT_PERMITTED, List.of(), null, null, m -> { }));
+    }
+
+    private static EvalCase deals(String id, String q, List<String> tools, Money expected,
+                                  Consumer<FakeChatModel> script) {
+        return new EvalCase(id, q, EvalCase.ALL_SCOPES, AgentKind.DEALS, Status.OK, tools, null,
+                expected == null ? null : expected.toBigDecimal(), script);
     }
 
     private static EvalCase insights(String id, String q, String tool, Consumer<FakeChatModel> script, Money expected) {

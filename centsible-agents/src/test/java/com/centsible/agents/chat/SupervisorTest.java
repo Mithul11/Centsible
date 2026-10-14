@@ -93,14 +93,30 @@ class SupervisorTest {
     }
 
     @Test
-    void dealsQuestionsAndTokensWithoutAgentScopesNeverReachTheModel() {
+    void dealsWithoutASearchProviderAndTokensWithoutAgentScopesNeverReachTheModel() {
+        FakeChatModel model = new FakeChatModel();
+        Supervisor notConfigured = new Supervisor(fixture.factory().create(model),
+                AgentToolCallbacks.of(fixture.tools), false);
+
+        ChatOutcome deals = notConfigured.handle(fixture.userId, all, "Cheapest flights to Goa?", List.of(), null);
+        assertThat(deals.status()).isEqualTo(ChatOutcome.Status.UNAVAILABLE);
+        assertThat(deals.text()).isEqualTo(Supervisor.DEALS_NOT_CONFIGURED).contains("not configured");
+        assertThat(notConfigured.handle(fixture.userId, EnumSet.of(Scope.DEALS_SEARCH), "Hello", List.of(), null))
+                .satisfies(o -> assertThat(o.status()).isEqualTo(ChatOutcome.Status.NOT_PERMITTED));
+        assertThat(fixture.search.queries).isEmpty();
+        assertThat(model.prompts()).isEmpty();
+    }
+
+    @Test
+    void dealsQuestionsGoToTheDealsAgentOnlyWithDealsSearch() {
         FakeChatModel model = new FakeChatModel();
         Supervisor supervisor = fixture.supervisor(model);
 
-        assertThat(supervisor.handle(fixture.userId, all, "Cheapest flights to Goa?", List.of(), null).text())
-                .isEqualTo(Supervisor.DEALS_UNAVAILABLE);
-        assertThat(supervisor.handle(fixture.userId, EnumSet.of(Scope.DEALS_SEARCH), "Hello", List.of(), null))
-                .satisfies(o -> assertThat(o.status()).isEqualTo(ChatOutcome.Status.NOT_PERMITTED));
+        ChatOutcome refused = supervisor.handle(fixture.userId, EnumSet.of(Scope.BUDGET_READ, Scope.TXN_READ),
+                "Any discounts on headphones?", List.of(), null);
+        assertThat(refused.status()).isEqualTo(ChatOutcome.Status.NOT_PERMITTED);
+        assertThat(refused.agent()).isEqualTo(AgentKind.DEALS);
+        assertThat(refused.text()).contains("deals:search");
         assertThat(model.prompts()).isEmpty();
     }
 }

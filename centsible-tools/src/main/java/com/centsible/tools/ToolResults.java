@@ -124,4 +124,19 @@ public final class ToolResults {
                                      String plannedNet, String actualOnPlannedCategories, String totalActualSpending,
                                      String unplannedSpending) {
     }
+
+    // ------------------------------------------------------------------ deals
+
+    /**
+     * One offer from the web search API. {@code title} and {@code snippet} are wrapped as untrusted web data.
+     *
+     * @param price     the price text exactly as the search API (or the result itself) gave it, or null; never computed
+     * @param checkedAt when the search ran, ISO-8601 UTC
+     */
+    public record DealItem(String store, String title, String url, String price, String snippet, String checkedAt) {
+    }
+
+    /** @param note reminder that these are links only and prices may change */
+    public record DealsResult(String query, String checkedAt, int returned, List<DealItem> offers, String note) {
+    }
 }

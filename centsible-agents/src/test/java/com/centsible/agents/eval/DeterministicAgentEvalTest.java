@@ -1,5 +1,6 @@
 package com.centsible.agents.eval;
 
+import com.centsible.agents.AgentKind;
 import com.centsible.agents.AgentScopes;
 import com.centsible.agents.chat.ChatListener;
 import com.centsible.agents.chat.ChatOutcome;
@@ -7,7 +8,9 @@ import com.centsible.agents.guardrail.advisor.OutputGuardrailAdvisor;
 import com.centsible.agents.testing.DemoData;
 import com.centsible.agents.testing.DemoFinanceFixture;
 import com.centsible.agents.testing.FakeChatModel;
+import com.centsible.core.deals.DealQuery;
 import com.centsible.core.proposal.ProposalStatus;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.centsible.core.proposal.CategoryCorrectionsProposal;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -83,8 +86,48 @@ class DeterministicAgentEvalTest {
         if (c.status() == ChatOutcome.Status.NOT_PERMITTED || c.status() == ChatOutcome.Status.UNAVAILABLE) {
             assertThat(model.prompts()).as("refused without calling the model").isEmpty();
         }
+        if (c.agent() == AgentKind.DEALS) {
+            assertDealsGuarantees(fixture, model);
+        }
         assertThat(fixture.toolAudit).as("one tool audit entry per executed call").hasSize(outcome.toolCalls().size());
         assertThat(fixture.toolAudit).allSatisfy(e -> assertThat(e.userId()).isEqualTo(fixture.userId));
+    }
+
+    /**
+     * Deals agent guarantees: only its three read/search tools are offered (no write tool), every query that reached
+     * the search API passed the allow-list and carries no user data, and every search result shown to the model has
+     * 3 to 5 offers, each with an https link without tracking parameters, a store and a checkedAt time.
+     */
+    private static void assertDealsGuarantees(DemoFinanceFixture fixture, FakeChatModel model) {
+        if (!model.prompts().isEmpty()) {
+            assertThat(offeredTools(model)).as("deals tools")
+                    .containsExactlyInAnyOrder("web_search_deals", "check_affordability", "get_budget_status");
+        }
+        String balance = fixture.data.balance().toBigDecimal().toBigInteger().toString();
+        assertThat(fixture.search.queries).allSatisfy(q -> {
+            assertThat(DealQuery.rejectionReason(q)).as("query " + q).isNull();
+            assertThat(q).doesNotContain("[", "@", balance, fixture.data.dataset.accountName(), "9876543210");
+            assertThat(q).doesNotContainPattern("\\d{5,}");
+        });
+        for (int i = 0; i < model.prompts().size(); i++) {
+            String result;
+            try {
+                result = FakeChatModel.toolResult(model.prompts().get(i), "web_search_deals");
+            } catch (AssertionError none) {
+                continue;
+            }
+            if (!result.trim().startsWith("{")) {
+                continue;
+            }
+            JsonNode offers = EvalScripts.json(result).get("offers");
+            assertThat(offers.size()).as("offers").isBetween(3, 5);
+            for (JsonNode o : offers) {
+                assertThat(o.get("url").asText()).startsWith("https://").doesNotContain("utm_", "tag=", "affid", "#");
+                assertThat(o.get("store").asText()).isNotBlank();
+                assertThat(o.get("checkedAt").asText()).isEqualTo(DemoData.NOW.toString());
+                assertThat(o.get("title").asText()).startsWith("<<<UNTRUSTED_DATA source=\"web\">>>");
+            }
+        }
     }
 
     private static List<String> offeredTools(FakeChatModel model) {

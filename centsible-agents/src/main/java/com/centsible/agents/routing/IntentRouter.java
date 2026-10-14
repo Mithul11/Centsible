@@ -13,8 +13,7 @@ import java.util.regex.Pattern;
  * one intent; the highest score wins. A tie or no match is {@link Intent#AMBIGUOUS}, which the supervisor
  * resolves with a small guarded LLM classification.
  *
- * <p>Deals questions are recognised so they can be answered with a clear "not available" message instead of
- * being sent to an agent that cannot search the web.
+ * <p>Deals questions go to the deals agent (or get a clear "not configured" reply when no search provider is set).
  */
 public final class IntentRouter {
 
@@ -49,7 +48,8 @@ public final class IntentRouter {
             Rule.of(Intent.INSIGHTS, "\\b(transactions?|payments?)\\b", 1),
 
             Rule.of(Intent.DEALS, "\\b(deals?|discounts?|coupons?|cheapest|best price|lowest price)\\b", 4),
-            Rule.of(Intent.DEALS, "\\bwhere (can|should) i buy\\b", 4));
+            Rule.of(Intent.DEALS, "\\bwhere (can|should|to) (i )?buy\\b", 4),
+            Rule.of(Intent.DEALS, "\\boffers? (on|for)\\b|\\bon sale\\b|\\bprice (of|for)\\b", 4));
 
     public Intent route(String message) {
         if (message == null || message.isBlank()) {
@@ -77,13 +77,14 @@ public final class IntentRouter {
         return tie ? Intent.AMBIGUOUS : best;
     }
 
-    /** The agent for an intent, or null for DEALS and AMBIGUOUS. */
+    /** The agent for an intent, or null for AMBIGUOUS. */
     public static AgentKind agentFor(Intent intent) {
         return switch (intent) {
             case CATEGORIZER -> AgentKind.CATEGORIZER;
             case INSIGHTS -> AgentKind.INSIGHTS;
             case PLANNER -> AgentKind.PLANNER;
-            case DEALS, AMBIGUOUS -> null;
+            case DEALS -> AgentKind.DEALS;
+            case AMBIGUOUS -> null;
         };
     }
 }
