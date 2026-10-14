@@ -106,6 +106,8 @@ export interface TransactionResponse {
   createdAt: Instant;
   updatedAt: Instant;
   version: number;
+  /** Where the transaction came from (audit trail). */
+  source: TransactionSource | null;
 }
 
 export interface PageResponse<T> {
@@ -124,6 +126,10 @@ export interface TransactionFilter {
   minAmount?: DecimalString;
   maxAmount?: DecimalString;
   currency?: string;
+  /** Only transactions (or splits) without a category. */
+  uncategorized?: boolean;
+  /** Case-insensitive literal substring of the description, at most 100 characters. */
+  q?: string;
   page: number;
   size: number;
 }
@@ -203,6 +209,8 @@ export interface ConfirmRowRequest {
 export interface StatementConfirmRequest {
   accountId: Uuid;
   rows: ConfirmRowRequest[];
+  /** CSV (default), PDF or EMAIL: whatever the preview reported. */
+  source?: 'CSV' | 'PDF' | 'EMAIL';
 }
 
 export interface EntriesConfirmRequest {
@@ -386,6 +394,8 @@ export interface GoalResponse {
   status: GoalStatus;
   createdAt: Instant;
   version: number;
+  archived: boolean;
+  archivedAt: Instant | null;
 }
 
 export interface CreateLoanRequest {
@@ -564,7 +574,7 @@ export interface PlannedEventResponse {
 
 export const PLAN_LINE_KINDS = ['INCOME', 'EXPENSE', 'SAVING'] as const;
 export type PlanLineKind = (typeof PLAN_LINE_KINDS)[number];
-export type PlanStatus = 'DRAFT' | 'APPROVED';
+export type PlanStatus = 'DRAFT' | 'APPROVED' | 'DISCARDED';
 
 export interface PlanLine {
   kind: PlanLineKind;
@@ -600,4 +610,133 @@ export interface PlanResponse {
   updatedAt: Instant;
   approvedAt: Instant | null;
   version: number;
+}
+
+/** Body for endpoints whose version check is optional (goal archive, plan discard). */
+export interface OptionalVersionRequest {
+  expectedVersion?: number;
+}
+
+// ---------------------------------------------------------------- categories (CategoryController)
+
+export interface CategoriesResponse {
+  categories: string[];
+}
+
+// ---------------------------------------------------------------- proposals (ProposalResponse)
+
+export const PROPOSAL_STATUSES = ['PENDING', 'APPROVED', 'REJECTED'] as const;
+export type ProposalStatus = (typeof PROPOSAL_STATUSES)[number];
+export type ProposalKind = 'PLANNED_EVENT' | 'CATEGORY_CORRECTIONS' | 'MONTHLY_PLAN';
+
+export interface PlannedEventProposalPayload {
+  title: string;
+  kind: PlannedEventKind;
+  /** INR decimal string. */
+  amount: DecimalString;
+  date: LocalDate;
+  category: string | null;
+  note: string | null;
+}
+
+export interface CategoryCorrectionItem {
+  transactionId: Uuid;
+  expectedVersion: number;
+  previousCategory: string | null;
+  category: string;
+}
+
+export interface CategoryCorrectionsProposalPayload {
+  items: CategoryCorrectionItem[];
+}
+
+export interface MonthlyPlanProposalPayload {
+  month: YearMonthString;
+  note: string | null;
+  /** INR amounts. The payload carries no totals; they are computed when the draft plan is created. */
+  lines: PlanLine[];
+}
+
+export interface ProposalResponse {
+  id: Uuid;
+  /** A newer server may send kinds this app does not know; those are shown but cannot be approved here. */
+  kind: ProposalKind | string;
+  status: ProposalStatus;
+  payload: unknown;
+  createdByAgent: string | null;
+  createdAt: Instant;
+  decidedAt: Instant | null;
+  /** What approval created (planned event or draft plan ID). */
+  appliedRef: Uuid | null;
+  version: number;
+}
+
+// ---------------------------------------------------------------- chat (ChatDtos)
+
+export type ChatRole = 'USER' | 'ASSISTANT';
+
+export interface ChatHistoryTurn {
+  role: ChatRole;
+  content: string;
+}
+
+export interface ChatRequest {
+  message: string;
+  history?: ChatHistoryTurn[];
+}
+
+/** Server limits (ChatHistory). */
+export const CHAT_MAX_MESSAGE_CHARS = 2000;
+export const CHAT_MAX_HISTORY_TURNS = 10;
+
+// ---------------------------------------------------------------- email alerts and Gmail
+
+export type AlertKind = 'DEBIT' | 'CREDIT' | 'EMI_DEBIT' | 'BALANCE';
+
+export interface PendingEmailResponse {
+  id: Uuid;
+  bank: string;
+  kind: AlertKind | string;
+  accountLast4: string | null;
+  date: LocalDate;
+  amount: DecimalString;
+  currency: string;
+  /** Null for balance alerts, which can only be dismissed. */
+  direction: TransactionDirection | null;
+  description: string | null;
+  reference: string | null;
+  flags: InjectionFlag[];
+  receivedAt: Instant;
+}
+
+export interface EmailPreviewRequest {
+  accountId: Uuid;
+  ids?: Uuid[];
+}
+
+export interface EmailPreviewResponse {
+  preview: PreviewResponse;
+  /** The pending import behind each preview row, in the same order. */
+  pendingIds: Uuid[];
+}
+
+export interface DismissResponse {
+  dismissed: number;
+}
+
+export interface GmailStatusResponse {
+  enabled: boolean;
+  connected: boolean;
+  connectedAt: Instant | null;
+  lastFetchedAt: Instant | null;
+}
+
+export interface GmailConnectResponse {
+  authorizationUrl: string;
+}
+
+export interface GmailSyncResponse {
+  queued: number;
+  alreadyQueued: number;
+  unreadable: number;
 }

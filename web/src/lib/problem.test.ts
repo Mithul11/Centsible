@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ApiError, humanizeField, problemFromBody, toApiError } from './problem';
+import { ApiError, fieldErrorMap, humanizeField, mergeFieldErrors, problemFromBody, stripFieldPrefix, toApiError } from './problem';
 
 describe('problemFromBody', () => {
   it('reads RFC 7807 title and detail', () => {
@@ -46,5 +46,32 @@ describe('humanizeField', () => {
     expect(humanizeField('rows[2].amount')).toBe('rows row 3 amount');
     expect(humanizeField('openingBalance')).toBe('opening balance');
     expect(humanizeField('/rows/0/date')).toBe('rows row 1 date');
+  });
+});
+
+describe('field error helpers', () => {
+  const error = problemFromBody(
+    400,
+    JSON.stringify({
+      title: 'Bad Request',
+      errors: [
+        { field: 'event.amount', message: 'must be positive' },
+        { field: 'event.amount', message: 'second message' },
+        { field: 'lines[1].category', message: 'must not be blank' },
+      ],
+    }),
+  );
+
+  it('keys messages by field after stripping prefixes', () => {
+    expect(fieldErrorMap(error, ['event.'])).toEqual({ amount: 'must be positive', 'lines[1].category': 'must not be blank' });
+    expect(stripFieldPrefix('event.title', ['event.'])).toBe('title');
+    expect(fieldErrorMap(new Error('x'))).toEqual({});
+  });
+
+  it('merges server errors under client errors', () => {
+    expect(mergeFieldErrors({ title: 'Enter a title.' }, error, { title: 'title', amount: 'amount' }, ['event.'])).toEqual({
+      title: 'Enter a title.',
+      amount: 'must be positive',
+    });
   });
 });

@@ -61,7 +61,18 @@ screen are in `../seed/statements/`.
   by string inspection (`src/lib/planning.ts`).
 - **Approval is explicit.** `src/components/ProposalActions.tsx` is the shared Approve / Edit / Reject control. Draft
   monthly plans use it: Approve calls the session-only approval endpoint (a 403 is explained), Edit opens the draft
-  editor, and Reject hides the draft for the current session because the API has no reject or delete endpoint.
+  editor, and Reject discards the draft (`POST /api/plans/{id}/discard`). Agent proposals (`/proposals`) use it too:
+  Approve and Reject call the session-only decision endpoints (403 and 409 are explained); Edit opens the planned-event or
+  plan editor prefilled so the user creates their own version, after which the proposal is rejected. Category-change
+  proposals cannot be partly applied, so Edit opens category review. Unknown proposal kinds can be rejected but never
+  approved.
+- **Chat streams over fetch.** `POST /api/chat` returns Server-Sent Events; `EventSource` cannot POST or send the
+  bearer token, so `src/lib/sse.ts` parses the `fetch` body stream (unit-tested). Replies are rendered as plain text
+  only. The conversation lives in component state; the last 10 successful turns are sent back as history.
+- **Field errors.** 400 responses carry `errors: [{field, message}]`; forms show each message next to its input
+  (`mergeFieldErrors` in `src/lib/problem.ts`) and the alert lists only the rest.
+- **PDF passwords** are read from an uncontrolled password input at submit, cleared immediately, and only placed in the
+  one multipart request. They never enter React state, the query cache, storage or logs.
 - **No advice.** The loan prepayment form shows computed facts (interest and months saved) only.
 
 ## Layout
@@ -71,7 +82,9 @@ src/api/         fetch client, in-memory session, endpoint functions, DTO types
 src/auth/        session hook and route guard
 src/components/  shared UI (fields, money, problem alert, proposal actions, layout)
 src/import/      import screen (statement, quick entry, manual) and preview review
-src/lib/         money, dates, problem details, idempotency, planning labels/months, chart adapter (all unit-tested)
-src/pages/       home, accounts, transactions, categories, budgets & goals, loans, MAB, plan review, tokens,
-                 login/signup, placeholders (chat, month-end review)
+src/lib/         money, dates, problem details, idempotency, planning labels/months, chart adapter, SSE parser,
+                 proposal formatting (all unit-tested)
+src/chat/        chat SSE client, event model and history (unit-tested)
+src/pages/       home, accounts, transactions, categories, budgets & goals, loans, MAB, plan review, proposals,
+                 chat, month-end review, settings (tokens, Gmail + OAuth callback), login/signup
 ```

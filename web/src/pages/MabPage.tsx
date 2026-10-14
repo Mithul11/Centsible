@@ -10,13 +10,13 @@ import { ProblemAlert } from '../components/ProblemAlert';
 import { StatusBadge } from '../components/StatusBadge';
 import { formatLocalDate } from '../lib/dates';
 import { LEDGER_AMOUNT, normalizeAmountInput, validateAmount } from '../lib/money';
-import { ApiError } from '../lib/problem';
+import { ApiError, mergeFieldErrors } from '../lib/problem';
 import { currentMonthInIndia, formatMonth, mabStatusInfo } from '../lib/planning';
 
 function RequirementForm({ account, current, onDone }: { account: AccountResponse; current: string | null; onDone?: () => void }) {
   const queryClient = useQueryClient();
   const [amount, setAmount] = useState(current ?? '');
-  const [error, setError] = useState<string | null>(null);
+  const [clientError, setError] = useState<string | null>(null);
   const save = useMutation({
     mutationFn: (value: string) => mabApi.setRequirement(account.id, value),
     onSuccess: () => {
@@ -25,6 +25,8 @@ function RequirementForm({ account, current, onDone }: { account: AccountRespons
       onDone?.();
     },
   });
+
+  const error = mergeFieldErrors(clientError ? { amount: clientError } : {}, save.error, { amount: 'requiredMab' }).amount ?? null;
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -44,7 +46,7 @@ function RequirementForm({ account, current, onDone }: { account: AccountRespons
         required
       />
       <div className="span-all">
-        <ProblemAlert error={save.error} />
+        <ProblemAlert error={save.error} inlineFields={['requiredMab']} />
         <div className="button-row">
           <button type="submit" className="btn btn-primary" disabled={save.isPending}>
             {save.isPending ? 'Saving…' : 'Save requirement'}
@@ -148,18 +150,35 @@ function MabStatusView({ data, currency }: { data: MabResponse; currency: string
 }
 
 function AccountMab({ account }: { account: AccountResponse }) {
+  const queryClient = useQueryClient();
   const [month, setMonth] = useState(currentMonthInIndia);
   const [editing, setEditing] = useState(false);
-  const status = useQuery({ queryKey: queryKeys.mabStatus(account.id, month), queryFn: () => mabApi.status(account.id, month) });
-  const notSet = status.error instanceof ApiError && status.error.status === 404;
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const requirement = useQuery({ queryKey: queryKeys.mabRequirement(account.id), queryFn: () => mabApi.getRequirement(account.id) });
+  const notSet = requirement.error instanceof ApiError && requirement.error.status === 404;
+  const status = useQuery({
+    queryKey: queryKeys.mabStatus(account.id, month),
+    queryFn: () => mabApi.status(account.id, month),
+    enabled: requirement.isSuccess,
+  });
+  const remove = useMutation({
+    mutationFn: () => mabApi.removeRequirement(account.id),
+    onSuccess: () => {
+      setConfirmRemove(false);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.mab });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.safeToSpend });
+    },
+  });
 
+  if (requirement.isPending) return <p role="status">Loading…</p>;
+  if (requirement.error && !notSet) return <ProblemAlert error={requirement.error} />;
   if (notSet || editing) {
     return (
       <>
         {notSet && <p>No minimum balance requirement is set for {account.name}.</p>}
         <RequirementForm
           account={account}
-          current={status.data?.requiredMab ?? null}
+          current={requirement.data?.requiredMab ?? null}
           onDone={editing ? () => setEditing(false) : undefined}
         />
       </>
@@ -172,7 +191,22 @@ function AccountMab({ account }: { account: AccountResponse }) {
         <button type="button" className="btn" onClick={() => setEditing(true)}>
           Change requirement
         </button>
+        {confirmRemove ? (
+          <>
+            <button type="button" className="btn btn-danger" onClick={() => remove.mutate()} disabled={remove.isPending}>
+              {remove.isPending ? 'Removing…' : 'Confirm remove requirement'}
+            </button>
+            <button type="button" className="btn" onClick={() => setConfirmRemove(false)}>
+              Keep
+            </button>
+          </>
+        ) : (
+          <button type="button" className="btn btn-danger-outline" onClick={() => setConfirmRemove(true)}>
+            Remove requirement
+          </button>
+        )}
       </div>
+      <ProblemAlert error={remove.error} />
       {status.isPending && <p role="status">Calculating…</p>}
       <ProblemAlert error={status.error} />
       {status.data && <MabStatusView data={status.data} currency={account.currency} />}

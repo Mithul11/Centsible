@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { authApi, queryKeys } from '../api/endpoints';
+import { CategoryOptions } from './CategoryOptions';
 
 interface NavItem {
   to: string;
@@ -18,10 +19,11 @@ const NAV: NavItem[] = [
   { to: '/budgets', label: 'Budgets & goals' },
   { to: '/loans', label: 'Loans & EMIs' },
   { to: '/mab', label: 'Minimum balance' },
-  { to: '/chat', label: 'Chat', soon: true },
+  { to: '/chat', label: 'Chat' },
   { to: '/plans', label: 'Plan review' },
-  { to: '/month-end', label: 'Month-end review', soon: true },
-  { to: '/settings/tokens', label: 'Settings' },
+  { to: '/proposals', label: 'Proposals' },
+  { to: '/month-end', label: 'Month-end review' },
+  { to: '/settings', label: 'Settings' },
 ];
 
 export function Layout() {
@@ -74,6 +76,7 @@ export function Layout() {
         <main id="main" ref={mainRef} tabIndex={-1} className="app-main">
           <Outlet />
         </main>
+        <CategoryOptions />
       </div>
     </div>
   );

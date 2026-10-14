@@ -6,6 +6,7 @@ import { USER_ACCOUNT_TYPES, type AccountType, type CreateAccountRequest } from 
 import { AmountField, SelectField, TextField } from '../components/Field';
 import { Money } from '../components/Money';
 import { ProblemAlert } from '../components/ProblemAlert';
+import { mergeFieldErrors } from '../lib/problem';
 import { formatInstant, todayInIndia } from '../lib/dates';
 import { normalizeAmountInput, SIGNED_LEDGER_AMOUNT, validateAmount } from '../lib/money';
 import { accountTypeLabel } from '../lib/labels';
@@ -19,7 +20,7 @@ function CreateAccountForm({ onDone }: { onDone: () => void }) {
   const [currency, setCurrency] = useState('INR');
   const [openingBalance, setOpeningBalance] = useState('');
   const [openingDate, setOpeningDate] = useState(todayInIndia());
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [clientErrors, setErrors] = useState<Record<string, string>>({});
 
   const create = useMutation({
     mutationFn: (body: CreateAccountRequest) => accountsApi.create(body, actionKey.keyFor(body)),
@@ -30,6 +31,7 @@ function CreateAccountForm({ onDone }: { onDone: () => void }) {
       onDone();
     },
   });
+  const errors = mergeFieldErrors(clientErrors, create.error, { name: 'name', currency: 'currency', openingBalance: 'openingBalance' });
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -87,7 +89,7 @@ function CreateAccountForm({ onDone }: { onDone: () => void }) {
         disabled={!openingBalance.trim()}
       />
       <div className="span-all">
-        <ProblemAlert error={create.error} />
+        <ProblemAlert error={create.error} inlineFields={['name', 'currency', 'openingBalance']} />
         <div className="button-row">
           <button type="submit" className="btn btn-primary" disabled={create.isPending}>
             {create.isPending ? 'Creating…' : 'Create account'}

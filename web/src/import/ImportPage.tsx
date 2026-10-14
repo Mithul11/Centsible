@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { accountsApi, importApi, queryKeys } from '../api/endpoints';
 import type { AccountResponse, ConfirmRowRequest, ManualRowRequest, PreviewResponse, TransactionDirection } from '../api/types';
 import { AmountField, SelectField, TextField } from '../components/Field';
@@ -8,17 +8,20 @@ import { ProblemAlert } from '../components/ProblemAlert';
 import { todayInIndia } from '../lib/dates';
 import { entriesConfirmKey, statementConfirmKey } from '../lib/idempotency';
 import { IMPORT_AMOUNT, normalizeAmountInput, validateAmount } from '../lib/money';
+import { EmailAlertsImport } from './EmailAlertsImport';
 import { PreviewReview } from './PreviewReview';
 
 const MAX_FILE_BYTES = 1024 * 1024;
 const MAX_CHAT_LENGTH = 200;
 
-type Tab = 'statement' | 'chat' | 'manual';
+type Tab = 'statement' | 'email' | 'chat' | 'manual';
 const TABS: { id: Tab; label: string }[] = [
-  { id: 'statement', label: 'Statement (CSV)' },
+  { id: 'statement', label: 'Statement (CSV or PDF)' },
+  { id: 'email', label: 'Bank email alerts' },
   { id: 'chat', label: 'Quick entry' },
   { id: 'manual', label: 'Manual entry' },
 ];
+const isTab = (v: string | null): v is Tab => TABS.some((t) => t.id === v);
 
 // ---------------------------------------------------------------- statement upload
 
@@ -29,11 +32,18 @@ function StatementImport({ account }: { account: AccountResponse }) {
   const [fileError, setFileError] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ data: PreviewResponse; bytes: ArrayBuffer } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  // The PDF password is an uncontrolled input read once at submit and cleared straight away. It is never put in
+  // React state, the mutation's variables (which TanStack Query keeps), storage, a URL or a log.
+  const passwordInput = useRef<HTMLInputElement>(null);
+  const isPdf = file !== null && (file.type === 'application/pdf' || /\.pdf$/i.test(file.name));
 
   const previewMutation = useMutation({
     mutationFn: async (f: File) => {
       const bytes = await f.arrayBuffer();
-      const data = await importApi.previewStatement(f, account.id, format || undefined);
+      const field = passwordInput.current;
+      const password = field && isPdf ? field.value || undefined : undefined;
+      if (field) field.value = '';
+      const data = await importApi.previewStatement(f, account.id, format || undefined, password);
       return { data, bytes };
     },
     onSuccess: setPreview,
@@ -42,7 +52,7 @@ function StatementImport({ account }: { account: AccountResponse }) {
   function onSubmit(event: FormEvent) {
     event.preventDefault();
     if (!file) {
-      setFileError('Choose a CSV statement file.');
+      setFileError('Choose a CSV or PDF statement file.');
       return;
     }
     if (file.size === 0) {
@@ -73,7 +83,8 @@ function StatementImport({ account }: { account: AccountResponse }) {
           const body = { accountId: account.id, rows };
           // Same file + same selection = same key, so a double-click or retry can never post twice.
           const key = await statementConfirmKey(preview.bytes, body);
-          return importApi.confirmStatement(body, key);
+          const source = preview.data.source === 'PDF' ? 'PDF' : 'CSV';
+          return importApi.confirmStatement({ ...body, source }, key);
         }}
       />
     );
@@ -82,12 +93,12 @@ function StatementImport({ account }: { account: AccountResponse }) {
   return (
     <form className="card form-grid" onSubmit={onSubmit} noValidate aria-label="Upload a statement">
       <div className="field">
-        <label htmlFor="statement-file">Statement file (CSV, up to 1 MiB)</label>
+        <label htmlFor="statement-file">Statement file (CSV or PDF, up to 1 MiB)</label>
         <input
           id="statement-file"
           ref={fileInput}
           type="file"
-          accept=".csv,text/csv"
+          accept=".csv,text/csv,.pdf,application/pdf"
           onChange={(e) => setFile(e.target.files?.[0] ?? null)}
           aria-invalid={fileError ? true : undefined}
           aria-describedby={fileError ? 'statement-file-error' : undefined}
@@ -97,6 +108,22 @@ function StatementImport({ account }: { account: AccountResponse }) {
             {fileError}
           </p>
         )}
+      </div>
+      <div className="field">
+        <label htmlFor="statement-password">PDF password (optional)</label>
+        <input
+          id="statement-password"
+          ref={passwordInput}
+          type="password"
+          autoComplete="off"
+          spellCheck={false}
+          aria-describedby="statement-password-hint"
+          disabled={file !== null && !isPdf}
+        />
+        <p id="statement-password-hint" className="field-hint">
+          Only for password-protected PDF statements. It is used once to open the file and never stored; you will need to type it again
+          for another preview.
+        </p>
       </div>
       <SelectField label="Bank format" value={format} onChange={(e) => setFormat(e.target.value)} hint="Leave on auto-detect unless the format is not recognised.">
         <option value="">Auto-detect</option>
@@ -306,9 +333,11 @@ function ManualEntry({ account }: { account: AccountResponse }) {
 export function ImportPage() {
   const accounts = useQuery({ queryKey: queryKeys.accounts, queryFn: accountsApi.list });
   const [accountId, setAccountId] = useState('');
-  const [tab, setTab] = useState<Tab>('statement');
+  const [params] = useSearchParams();
+  const initialTab = params.get('tab');
+  const [tab, setTab] = useState<Tab>(isTab(initialTab) ? initialTab : 'statement');
   const tabIds = useId();
-  const tabRefs = useRef<Record<Tab, HTMLButtonElement | null>>({ statement: null, chat: null, manual: null });
+  const tabRefs = useRef<Record<Tab, HTMLButtonElement | null>>({ statement: null, email: null, chat: null, manual: null });
 
   const list = accounts.data ?? [];
   const account = list.find((a) => a.id === accountId) ?? list[0];
@@ -374,6 +403,7 @@ export function ImportPage() {
           <div role="tabpanel" id={`${tabIds}-panel-${tab}`} aria-labelledby={`${tabIds}-tab-${tab}`}>
             {/* Keyed by account so switching account discards any open preview. */}
             {tab === 'statement' && <StatementImport key={account.id} account={account} />}
+            {tab === 'email' && <EmailAlertsImport key={account.id} account={account} />}
             {tab === 'chat' && <ChatEntry key={account.id} account={account} />}
             {tab === 'manual' && <ManualEntry key={account.id} account={account} />}
           </div>

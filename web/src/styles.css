@@ -976,3 +976,65 @@ th {
     animation: none !important;
   }
 }
+
+/* ---------------------------------------------------------------- phase 3: settings, chat, proposals, month-end */
+
+a.tab {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+.settings-nav {
+  margin-top: 0.5rem;
+}
+.contents {
+  display: contents;
+}
+.stack-tight > * + * {
+  margin-top: 0.35rem;
+}
+.progress-cell {
+  min-width: 9rem;
+}
+
+.chat-log {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+.chat-message {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.75rem 1rem;
+  max-width: 48rem;
+  background: var(--surface);
+}
+.chat-user {
+  align-self: flex-end;
+  background: var(--info-bg);
+}
+.chat-assistant {
+  align-self: flex-start;
+}
+.chat-author {
+  font-weight: 600;
+  margin: 0 0 0.25rem;
+}
+.chat-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0.25rem 0;
+}
+.chat-progress {
+  margin: 0.25rem 0;
+}
+.chat-composer textarea {
+  width: 100%;
+  resize: vertical;
+}
+@media (max-width: 760px) {
+  .chat-message {
+    max-width: 100%;
+  }
+}

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { budgetsApi, goalsApi, queryKeys } from '../api/endpoints';
 import type { BudgetResponse, ContributionRequest, GoalResponse } from '../api/types';
+import { CATEGORY_LIST_ID } from '../components/CategoryOptions';
 import { AmountField, TextField } from '../components/Field';
 import { Money } from '../components/Money';
 import { MonthPicker } from '../components/MonthPicker';
@@ -10,6 +11,7 @@ import { ProgressBar } from '../components/ProgressBar';
 import { StatusBadge } from '../components/StatusBadge';
 import { formatInstant, formatLocalDate, todayInIndia } from '../lib/dates';
 import { LEDGER_AMOUNT, normalizeAmountInput, SIGNED_LEDGER_AMOUNT, validateAmount } from '../lib/money';
+import { mergeFieldErrors } from '../lib/problem';
 import { budgetAlertInfo, currentMonthInIndia, formatMonth, goalStatusInfo } from '../lib/planning';
 import { useActionKey } from '../lib/useActionKey';
 
@@ -25,12 +27,15 @@ function useInvalidatePlanning() {
 
 // ---------------------------------------------------------------- budgets
 
+const BUDGET_FIELDS = { category: 'category', amount: 'amount' } as const;
+const GOAL_FIELDS = { name: 'name', target: 'targetAmount', date: 'targetDate' } as const;
+
 function BudgetForm({ month, budget, onDone }: { month: string; budget?: BudgetResponse; onDone: () => void }) {
   const invalidate = useInvalidatePlanning();
   const [category, setCategory] = useState(budget?.category ?? '');
   const [amount, setAmount] = useState(budget?.budgeted ?? '');
   const [fixedCost, setFixedCost] = useState(budget?.fixedCost ?? false);
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [clientErrors, setErrors] = useState<Record<string, string>>({});
 
   const save = useMutation({
     mutationFn: (value: string) =>
@@ -42,6 +47,7 @@ function BudgetForm({ month, budget, onDone }: { month: string; budget?: BudgetR
       onDone();
     },
   });
+  const errors = mergeFieldErrors(clientErrors, save.error, BUDGET_FIELDS);
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -60,6 +66,7 @@ function BudgetForm({ month, budget, onDone }: { month: string; budget?: BudgetR
       {!budget && (
         <TextField
           label="Category"
+          list={CATEGORY_LIST_ID}
           value={category}
           onChange={(e) => setCategory(e.target.value)}
           error={errors.category}
@@ -74,7 +81,7 @@ function BudgetForm({ month, budget, onDone }: { month: string; budget?: BudgetR
         Fixed cost (rent, fees). The unspent part is reserved in safe to spend.
       </label>
       <div className="span-all">
-        <ProblemAlert error={save.error} />
+        <ProblemAlert error={save.error} inlineFields={Object.values(BUDGET_FIELDS)} />
         <div className="button-row">
           <button type="submit" className="btn btn-primary" disabled={save.isPending}>
             {save.isPending ? 'Saving…' : 'Save budget'}
@@ -192,7 +199,7 @@ function GoalForm({ goal, onDone }: { goal?: GoalResponse; onDone: () => void })
   const [name, setName] = useState(goal?.name ?? '');
   const [target, setTarget] = useState(goal?.targetAmount ?? '');
   const [date, setDate] = useState(goal?.targetDate ?? '');
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [clientErrors, setErrors] = useState<Record<string, string>>({});
 
   const save = useMutation({
     mutationFn: (targetAmount: string) =>
@@ -216,6 +223,7 @@ function GoalForm({ goal, onDone }: { goal?: GoalResponse; onDone: () => void })
     if (Object.keys(next).length === 0) save.mutate(normalizeAmountInput(target));
   }
 
+  const errors = mergeFieldErrors(clientErrors, save.error, GOAL_FIELDS);
   const title = goal ? `Edit goal ${goal.name}` : 'New savings goal';
   return (
     <form className="card form-grid" onSubmit={onSubmit} noValidate aria-label={title}>
@@ -224,7 +232,7 @@ function GoalForm({ goal, onDone }: { goal?: GoalResponse; onDone: () => void })
       <AmountField label="Target amount" value={target} onChange={(e) => setTarget(e.target.value)} error={errors.target} required />
       <TextField label="Target date" type="date" value={date} onChange={(e) => setDate(e.target.value)} error={errors.date} required />
       <div className="span-all">
-        <ProblemAlert error={save.error} />
+        <ProblemAlert error={save.error} inlineFields={Object.values(GOAL_FIELDS)} />
         <div className="button-row">
           <button type="submit" className="btn btn-primary" disabled={save.isPending}>
             {save.isPending ? 'Saving…' : 'Save goal'}
@@ -332,7 +340,10 @@ function Contributions({ goal }: { goal: GoalResponse }) {
 }
 
 function GoalItem({ goal }: { goal: GoalResponse }) {
+  const invalidate = useInvalidatePlanning();
   const [mode, setMode] = useState<'view' | 'edit' | 'contribute'>('view');
+  const [confirmArchive, setConfirmArchive] = useState(false);
+  const archive = useMutation({ mutationFn: () => goalsApi.archive(goal.id, goal.version), onSuccess: invalidate });
   const [showHistory, setShowHistory] = useState(false);
   const info = goalStatusInfo(goal.status);
   const c = goal.currency;
@@ -341,9 +352,17 @@ function GoalItem({ goal }: { goal: GoalResponse }) {
   return (
     <li className="card goal-card">
       <div className="row-between">
-        <h3>{goal.name}</h3>
+        <h3>
+          {goal.name}
+          {goal.archived && <span className="badge badge-tone-neutral badge-gap">Archived</span>}
+        </h3>
         <StatusBadge info={info} />
       </div>
+      {goal.archived && (
+        <p className="muted small">
+          Archived {formatInstant(goal.archivedAt)}. Left out of safe to spend; contributions are kept. It can no longer be edited.
+        </p>
+      )}
       <ProgressBar percent={goal.percentSaved} tone={goal.status === 'ACHIEVED' ? 'ok' : 'neutral'} label="saved" />
       <dl className="detail-list">
         <dt>Target</dt>
@@ -373,16 +392,34 @@ function GoalItem({ goal }: { goal: GoalResponse }) {
           <Money amount={goal.stillToSaveThisMonth} currency={c} />
         </dd>
       </dl>
+      <ProblemAlert error={archive.error} />
       {mode === 'contribute' ? (
         <ContributionForm goal={goal} onDone={() => setMode('view')} />
+      ) : confirmArchive ? (
+        <div className="button-row" role="group" aria-label={`Archive ${goal.name}?`}>
+          <span>Archive this goal? It stops counting towards safe to spend and can no longer be edited.</span>
+          <button type="button" className="btn btn-danger" onClick={() => archive.mutate()} disabled={archive.isPending}>
+            {archive.isPending ? 'Archiving…' : `Archive ${goal.name}`}
+          </button>
+          <button type="button" className="btn" onClick={() => setConfirmArchive(false)}>
+            Keep
+          </button>
+        </div>
       ) : (
         <div className="button-row">
-          <button type="button" className="btn btn-primary" onClick={() => setMode('contribute')}>
-            Add contribution<span className="visually-hidden"> to {goal.name}</span>
-          </button>
-          <button type="button" className="btn" onClick={() => setMode('edit')}>
-            Edit<span className="visually-hidden"> {goal.name}</span>
-          </button>
+          {!goal.archived && (
+            <>
+              <button type="button" className="btn btn-primary" onClick={() => setMode('contribute')}>
+                Add contribution<span className="visually-hidden"> to {goal.name}</span>
+              </button>
+              <button type="button" className="btn" onClick={() => setMode('edit')}>
+                Edit<span className="visually-hidden"> {goal.name}</span>
+              </button>
+              <button type="button" className="btn btn-danger-outline" onClick={() => setConfirmArchive(true)}>
+                Archive<span className="visually-hidden"> {goal.name}</span>
+              </button>
+            </>
+          )}
           <button type="button" className="btn" aria-expanded={showHistory} onClick={() => setShowHistory((v) => !v)}>
             {showHistory ? 'Hide' : 'Show'} contributions<span className="visually-hidden"> to {goal.name}</span>
           </button>
@@ -395,7 +432,8 @@ function GoalItem({ goal }: { goal: GoalResponse }) {
 
 function GoalsSection() {
   const [creating, setCreating] = useState(false);
-  const goals = useQuery({ queryKey: queryKeys.goals, queryFn: goalsApi.list });
+  const [includeArchived, setIncludeArchived] = useState(false);
+  const goals = useQuery({ queryKey: queryKeys.goalList(includeArchived), queryFn: () => goalsApi.list(includeArchived) });
   return (
     <section aria-labelledby="goals-title" className="section-gap">
       <div className="page-header">
@@ -406,6 +444,10 @@ function GoalsSection() {
           </button>
         )}
       </div>
+      <label className="checkbox">
+        <input type="checkbox" checked={includeArchived} onChange={(e) => setIncludeArchived(e.target.checked)} />
+        Show archived goals
+      </label>
       {creating && <GoalForm onDone={() => setCreating(false)} />}
       {goals.isPending && <p role="status">Loading goals…</p>}
       <ProblemAlert error={goals.error} />

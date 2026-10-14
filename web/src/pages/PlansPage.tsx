@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { plansApi, queryKeys } from '../api/endpoints';
+import { Link } from 'react-router';
+import { plansApi, proposalsApi, queryKeys } from '../api/endpoints';
 import {
   PLAN_LINE_KINDS,
   PLANNED_EVENT_KINDS,
@@ -11,6 +12,7 @@ import {
   type PlannedEventResponse,
   type PlanResponse,
 } from '../api/types';
+import { CATEGORY_LIST_ID } from '../components/CategoryOptions';
 import { AmountField, SelectField, TextAreaField, TextField } from '../components/Field';
 import { Money } from '../components/Money';
 import { MonthPicker } from '../components/MonthPicker';
@@ -18,29 +20,44 @@ import { ProblemAlert } from '../components/ProblemAlert';
 import { ProposalActions } from '../components/ProposalActions';
 import { formatInstant, formatLocalDate } from '../lib/dates';
 import { LEDGER_AMOUNT, normalizeAmountInput, validateAmount } from '../lib/money';
-import { ApiError } from '../lib/problem';
+import { ApiError, fieldErrorMap, mergeFieldErrors } from '../lib/problem';
 import { currentMonthInIndia, formatMonth, isValidMonth, monthBounds, planLineKindLabel, shiftMonth } from '../lib/planning';
 
 // ---------------------------------------------------------------- planned events
 
-function EventForm({ event, onDone }: { event?: PlannedEventResponse; onDone: () => void }) {
+export interface EventFormProps {
+  /** Edit this event; omit to create one. */
+  event?: PlannedEventResponse;
+  /** Prefill a new event (e.g. from a proposal the user is editing). */
+  initial?: { title?: string; kind?: PlannedEventKind; amount?: string; date?: string; category?: string | null; note?: string | null };
+  heading?: string;
+  onDone: () => void;
+  /** Called after a successful save, before onDone. */
+  onSaved?: (saved: PlannedEventResponse) => void;
+}
+
+const EVENT_FIELDS = { title: 'title', amount: 'amount', date: 'date', category: 'category', note: 'note' } as const;
+
+export function EventForm({ event, initial, heading: headingProp, onDone, onSaved }: EventFormProps) {
   const queryClient = useQueryClient();
-  const [title, setTitle] = useState(event?.title ?? '');
-  const [kind, setKind] = useState<PlannedEventKind>(event?.kind ?? 'EXPENSE');
-  const [amount, setAmount] = useState(event?.amount ?? '');
-  const [date, setDate] = useState(event?.date ?? '');
-  const [category, setCategory] = useState(event?.category ?? '');
-  const [note, setNote] = useState(event?.note ?? '');
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [title, setTitle] = useState(event?.title ?? initial?.title ?? '');
+  const [kind, setKind] = useState<PlannedEventKind>(event?.kind ?? initial?.kind ?? 'EXPENSE');
+  const [amount, setAmount] = useState(event?.amount ?? initial?.amount ?? '');
+  const [date, setDate] = useState(event?.date ?? initial?.date ?? '');
+  const [category, setCategory] = useState(event?.category ?? initial?.category ?? '');
+  const [note, setNote] = useState(event?.note ?? initial?.note ?? '');
+  const [clientErrors, setErrors] = useState<Record<string, string>>({});
 
   const save = useMutation({
     mutationFn: (body: PlannedEventRequest) =>
       event ? plansApi.updateEvent(event.id, { expectedVersion: event.version, event: body }) : plansApi.createEvent(body),
-    onSuccess: () => {
+    onSuccess: (saved) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.plannedEvents });
+      onSaved?.(saved);
       onDone();
     },
   });
+  const errors = mergeFieldErrors(clientErrors, save.error, EVENT_FIELDS, ['event.']);
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -58,7 +75,7 @@ function EventForm({ event, onDone }: { event?: PlannedEventResponse; onDone: ()
     save.mutate(body);
   }
 
-  const heading = event ? `Edit ${event.title}` : 'New planned event';
+  const heading = headingProp ?? (event ? `Edit ${event.title}` : 'New planned event');
   return (
     <form className="card form-grid" onSubmit={onSubmit} noValidate aria-label={heading}>
       <h3 className="span-all">{heading}</h3>
@@ -72,10 +89,17 @@ function EventForm({ event, onDone }: { event?: PlannedEventResponse; onDone: ()
       </SelectField>
       <AmountField label="Amount" value={amount} onChange={(e) => setAmount(e.target.value)} error={errors.amount} required />
       <TextField label="Date" type="date" value={date} onChange={(e) => setDate(e.target.value)} error={errors.date} required />
-      <TextField label="Category (optional)" value={category} onChange={(e) => setCategory(e.target.value)} maxLength={64} />
-      <TextField label="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} />
+      <TextField
+        label="Category (optional)"
+        value={category}
+        onChange={(e) => setCategory(e.target.value)}
+        maxLength={64}
+        list={CATEGORY_LIST_ID}
+        error={errors.category}
+      />
+      <TextField label="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} error={errors.note} />
       <div className="span-all">
-        <ProblemAlert error={save.error} />
+        <ProblemAlert error={save.error} inlineFields={Object.values(EVENT_FIELDS)} fieldPrefixes={['event.']} />
         <div className="button-row">
           <button type="submit" className="btn btn-primary" disabled={save.isPending}>
             {save.isPending ? 'Saving…' : 'Save event'}
@@ -232,21 +256,47 @@ const newLine = (line?: PlanLine): LineDraft => ({
   amount: line?.amount ?? '',
 });
 
-function PlanEditor({ plan, defaultMonth, onDone }: { plan?: PlanResponse; defaultMonth: string; onDone: () => void }) {
+export interface PlanEditorProps {
+  plan?: PlanResponse;
+  /** Prefill a new draft (e.g. from a proposal the user is editing). */
+  initial?: { month: string; note: string | null; lines: PlanLine[] };
+  defaultMonth: string;
+  heading?: string;
+  onDone: () => void;
+  onSaved?: (saved: PlanResponse) => void;
+}
+
+export function PlanEditor({ plan, initial, defaultMonth, heading: headingProp, onDone, onSaved }: PlanEditorProps) {
   const queryClient = useQueryClient();
-  const [month, setMonth] = useState(plan?.month ?? defaultMonth);
-  const [note, setNote] = useState(plan?.note ?? '');
-  const [lines, setLines] = useState<LineDraft[]>(() => (plan ? plan.lines.map((l) => newLine(l)) : [newLine({ kind: 'INCOME', category: '', amount: '' })]));
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [month, setMonth] = useState(plan?.month ?? initial?.month ?? defaultMonth);
+  const [note, setNote] = useState(plan?.note ?? initial?.note ?? '');
+  const [lines, setLines] = useState<LineDraft[]>(() => {
+    const source = plan?.lines ?? initial?.lines;
+    return source ? source.map((l) => newLine(l)) : [newLine({ kind: 'INCOME', category: '', amount: '' })];
+  });
+  const [clientErrors, setErrors] = useState<Record<string, string>>({});
 
   const save = useMutation({
     mutationFn: (body: { note?: string; lines: PlanLine[] }) =>
       plan ? plansApi.update(plan.id, { expectedVersion: plan.version, ...body }) : plansApi.create({ month, ...body }),
-    onSuccess: () => {
+    onSuccess: (saved) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.plans });
+      onSaved?.(saved);
       onDone();
     },
   });
+  // Server field errors ("lines[2].amount") are shown next to the matching line.
+  const server = fieldErrorMap(save.error);
+  const errors: Record<string, string> = { ...clientErrors };
+  lines.forEach((l, i) => {
+    const category = server[`lines[${i}].category`];
+    const amount = server[`lines[${i}].amount`];
+    if (!errors[`category-${l.key}`] && category) errors[`category-${l.key}`] = category;
+    if (!errors[`amount-${l.key}`] && amount) errors[`amount-${l.key}`] = amount;
+  });
+  if (!errors.month && server.month) errors.month = server.month;
+  if (!errors.lines && server.lines) errors.lines = server.lines;
+  const inlineFields = ['month', 'lines', ...lines.flatMap((_, i) => [`lines[${i}].category`, `lines[${i}].amount`])];
 
   function update(key: number, patch: Partial<LineDraft>) {
     setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
@@ -271,7 +321,7 @@ function PlanEditor({ plan, defaultMonth, onDone }: { plan?: PlanResponse; defau
     save.mutate(body);
   }
 
-  const heading = plan ? `Edit draft plan for ${formatMonth(plan.month)}` : 'New draft plan';
+  const heading = headingProp ?? (plan ? `Edit draft plan for ${formatMonth(plan.month)}` : 'New draft plan');
   return (
     <form className="card" onSubmit={onSubmit} noValidate aria-label={heading}>
       <h3>{heading}</h3>
@@ -295,6 +345,7 @@ function PlanEditor({ plan, defaultMonth, onDone }: { plan?: PlanResponse; defau
               onChange={(e) => update(l.key, { category: e.target.value })}
               error={errors[`category-${l.key}`]}
               maxLength={64}
+              list={CATEGORY_LIST_ID}
             />
             <AmountField
               label={`Line ${i + 1} amount`}
@@ -313,7 +364,7 @@ function PlanEditor({ plan, defaultMonth, onDone }: { plan?: PlanResponse; defau
         </button>
       </fieldset>
       <p className="muted small">Totals are calculated by Centsible when you save.</p>
-      <ProblemAlert error={save.error} />
+      <ProblemAlert error={save.error} inlineFields={inlineFields} />
       <div className="button-row">
         <button type="submit" className="btn btn-primary" disabled={save.isPending}>
           {save.isPending ? 'Saving…' : 'Save draft'}
@@ -337,20 +388,32 @@ function approvalError(error: unknown): unknown {
   return error;
 }
 
-function PlanCard({ plan, onEdit, onDismiss }: { plan: PlanResponse; onEdit: () => void; onDismiss: () => void }) {
+const PLAN_BADGES: Record<string, { label: string; tone: string }> = {
+  DRAFT: { label: 'Draft, waiting for you', tone: 'warn' },
+  APPROVED: { label: 'Approved', tone: 'ok' },
+  DISCARDED: { label: 'Discarded', tone: 'neutral' },
+};
+
+function PlanCard({ plan, onEdit }: { plan: PlanResponse; onEdit: () => void }) {
   const queryClient = useQueryClient();
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const approve = useMutation({
     mutationFn: () => plansApi.approve(plan.id, plan.version),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.plans }),
   });
+  const discard = useMutation({
+    mutationFn: () => plansApi.discard(plan.id, plan.version),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.plans }),
+  });
   const c = plan.currency;
   const draft = plan.status === 'DRAFT';
+  const badge = PLAN_BADGES[plan.status] ?? { label: plan.status, tone: 'neutral' };
 
   return (
     <li className={`card plan-card ${draft ? 'plan-draft' : ''}`}>
       <div className="row-between">
         <h3>Plan for {formatMonth(plan.month)}</h3>
-        <span className={`badge ${draft ? 'badge-tone-warn' : 'badge-tone-ok'}`}>{draft ? 'Draft, waiting for you' : 'Approved'}</span>
+        <span className={`badge badge-tone-${badge.tone}`}>{badge.label}</span>
       </div>
       {plan.note && <p className="untrusted-text">{plan.note}</p>}
       <div className="table-wrap">
@@ -402,14 +465,26 @@ function PlanCard({ plan, onEdit, onDismiss }: { plan: PlanResponse; onEdit: () 
       </p>
       {draft && (
         <>
-          <ProblemAlert error={approvalError(approve.error)} />
-          <ProposalActions
-            subject={`the plan for ${formatMonth(plan.month)}`}
-            onApprove={() => approve.mutate()}
-            onEdit={onEdit}
-            onReject={onDismiss}
-            pending={approve.isPending}
-          />
+          <ProblemAlert error={approvalError(approve.error) ?? discard.error} />
+          {confirmDiscard ? (
+            <div className="button-row" role="group" aria-label={`Discard the plan for ${formatMonth(plan.month)}?`}>
+              <span>Discard this draft? It is kept for your records but can no longer be edited or approved.</span>
+              <button type="button" className="btn btn-danger" onClick={() => discard.mutate()} disabled={discard.isPending}>
+                {discard.isPending ? 'Discarding…' : 'Discard draft'}
+              </button>
+              <button type="button" className="btn" onClick={() => setConfirmDiscard(false)} disabled={discard.isPending}>
+                Keep
+              </button>
+            </div>
+          ) : (
+            <ProposalActions
+              subject={`the plan for ${formatMonth(plan.month)}`}
+              onApprove={() => approve.mutate()}
+              onEdit={onEdit}
+              onReject={() => setConfirmDiscard(true)}
+              pending={approve.isPending}
+            />
+          )}
         </>
       )}
     </li>
@@ -421,16 +496,13 @@ function PlansSection() {
   const [month, setMonth] = useState(() => shiftMonth(currentMonthInIndia(), 1));
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<PlanResponse | null>(null);
-  // Rejecting a draft only hides it in this session: the API has no reject or delete endpoint for plans.
-  const [dismissed, setDismissed] = useState<Set<string>>(() => new Set());
-  const [showDismissed, setShowDismissed] = useState(false);
+  const [showDiscarded, setShowDiscarded] = useState(false);
   const queryMonth = filter === 'month' ? month : undefined;
   const plans = useQuery({
-    queryKey: queryMonth ? queryKeys.planMonth(queryMonth) : queryKeys.plans,
-    queryFn: () => plansApi.list(queryMonth),
+    queryKey: queryKeys.planList(queryMonth, showDiscarded),
+    queryFn: () => plansApi.list(queryMonth, showDiscarded),
   });
-  const visible = (plans.data ?? []).filter((p) => showDismissed || !dismissed.has(p.id));
-  const hiddenCount = (plans.data ?? []).filter((p) => dismissed.has(p.id)).length;
+  const visible = plans.data ?? [];
 
   return (
     <section aria-labelledby="plans-title" className="section-gap">
@@ -449,19 +521,15 @@ function PlansSection() {
           <option value="month">One month</option>
         </SelectField>
         {filter === 'month' && <MonthPicker month={month} onChange={setMonth} />}
+        <label className="checkbox">
+          <input type="checkbox" checked={showDiscarded} onChange={(e) => setShowDiscarded(e.target.checked)} />
+          Show discarded drafts
+        </label>
       </div>
       {creating && <PlanEditor defaultMonth={month} onDone={() => setCreating(false)} />}
       {editing && <PlanEditor key={editing.id} plan={editing} defaultMonth={editing.month} onDone={() => setEditing(null)} />}
       {plans.isPending && <p role="status">Loading plans…</p>}
       <ProblemAlert error={plans.error} />
-      {hiddenCount > 0 && (
-        <p className="muted">
-          {hiddenCount} rejected draft{hiddenCount === 1 ? '' : 's'} hidden for this session.{' '}
-          <button type="button" className="btn-link" onClick={() => setShowDismissed((v) => !v)}>
-            {showDismissed ? 'Hide them' : 'Show them'}
-          </button>
-        </p>
-      )}
       {plans.data && visible.length === 0 && <p>No plans to show.</p>}
       {visible.length > 0 && (
         <ul className="plain-list stack">
@@ -473,7 +541,6 @@ function PlansSection() {
                 setCreating(false);
                 setEditing(p);
               }}
-              onDismiss={() => setDismissed((s) => new Set(s).add(p.id))}
             />
           ))}
         </ul>
@@ -482,10 +549,24 @@ function PlansSection() {
   );
 }
 
+/** Points to agent proposals waiting for a decision. Hidden when there are none or they cannot be read. */
+function PendingProposalsCallout() {
+  const pending = useQuery({ queryKey: queryKeys.proposalList('PENDING'), queryFn: () => proposalsApi.list('PENDING') });
+  const n = pending.data?.length ?? 0;
+  if (n === 0) return null;
+  return (
+    <p className="alert alert-info">
+      {n} proposal{n === 1 ? '' : 's'} from the assistant {n === 1 ? 'is' : 'are'} waiting for you.{' '}
+      <Link to="/proposals">Review proposals</Link>
+    </p>
+  );
+}
+
 export function PlansPage() {
   return (
     <section aria-labelledby="plans-page-title">
       <h1 id="plans-page-title">Plan review</h1>
+      <PendingProposalsCallout />
       <PlannedEventsSection />
       <PlansSection />
     </section>

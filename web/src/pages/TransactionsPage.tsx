@@ -3,12 +3,13 @@ import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { accountsApi, queryKeys, transactionsApi } from '../api/endpoints';
 import type { AccountResponse, TransactionFilter, TransactionResponse } from '../api/types';
+import { CATEGORY_LIST_ID } from '../components/CategoryOptions';
 import { AmountField, SelectField, TextField } from '../components/Field';
 import { Money } from '../components/Money';
 import { Pagination } from '../components/Pagination';
 import { ProblemAlert } from '../components/ProblemAlert';
 import { formatLocalDate } from '../lib/dates';
-import { kindLabel } from '../lib/labels';
+import { kindLabel, sourceLabel } from '../lib/labels';
 import { LEDGER_AMOUNT, normalizeAmountInput, validateAmount } from '../lib/money';
 import { RecordTransactionForm } from './RecordTransactionForm';
 
@@ -25,6 +26,8 @@ function readFilter(params: URLSearchParams): TransactionFilter {
     accountId: get('accountId'),
     minAmount: get('minAmount'),
     maxAmount: get('maxAmount'),
+    q: get('q'),
+    uncategorized: params.get('uncategorized') === 'true' ? true : undefined,
     page: Number.isNaN(page) || page < 0 ? 0 : page,
     size: PAGE_SIZES.includes(size) ? size : 20,
   };
@@ -37,6 +40,8 @@ function FilterForm({ filter, accounts, onApply }: { filter: TransactionFilter; 
   const [accountId, setAccountId] = useState(filter.accountId ?? '');
   const [minAmount, setMinAmount] = useState(filter.minAmount ?? '');
   const [maxAmount, setMaxAmount] = useState(filter.maxAmount ?? '');
+  const [q, setQ] = useState(filter.q ?? '');
+  const [uncategorized, setUncategorized] = useState(filter.uncategorized ?? false);
   const [size, setSize] = useState(String(filter.size));
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -53,10 +58,12 @@ function FilterForm({ filter, accounts, onApply }: { filter: TransactionFilter; 
     onApply({
       from: from || undefined,
       to: to || undefined,
-      category: category.trim() || undefined,
+      category: uncategorized ? undefined : category.trim() || undefined,
       accountId: accountId || undefined,
       minAmount: normalizeAmountInput(minAmount) || undefined,
       maxAmount: normalizeAmountInput(maxAmount) || undefined,
+      q: q.trim() || undefined,
+      uncategorized: uncategorized || undefined,
       page: 0,
       size: Number.parseInt(size, 10),
     });
@@ -69,12 +76,22 @@ function FilterForm({ filter, accounts, onApply }: { filter: TransactionFilter; 
     setAccountId('');
     setMinAmount('');
     setMaxAmount('');
+    setQ('');
+    setUncategorized(false);
     setErrors({});
     onApply({ page: 0, size: filter.size });
   }
 
   return (
     <form className="card filter-grid" onSubmit={onSubmit} noValidate aria-label="Filter transactions">
+      <TextField
+        label="Search descriptions"
+        type="search"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        maxLength={100}
+        autoComplete="off"
+      />
       <TextField label="From" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
       <TextField label="To" type="date" value={to} onChange={(e) => setTo(e.target.value)} error={errors.to} />
       <SelectField label="Account" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
@@ -85,7 +102,18 @@ function FilterForm({ filter, accounts, onApply }: { filter: TransactionFilter; 
           </option>
         ))}
       </SelectField>
-      <TextField label="Category" value={category} onChange={(e) => setCategory(e.target.value)} maxLength={64} />
+      <TextField
+        label="Category"
+        value={category}
+        onChange={(e) => setCategory(e.target.value)}
+        maxLength={64}
+        list={CATEGORY_LIST_ID}
+        disabled={uncategorized}
+      />
+      <label className="checkbox">
+        <input type="checkbox" checked={uncategorized} onChange={(e) => setUncategorized(e.target.checked)} />
+        Only uncategorized
+      </label>
       <AmountField label="Min amount" value={minAmount} onChange={(e) => setMinAmount(e.target.value)} error={errors.minAmount} placeholder="" />
       <AmountField label="Max amount" value={maxAmount} onChange={(e) => setMaxAmount(e.target.value)} error={errors.maxAmount} placeholder="" />
       <SelectField label="Per page" value={size} onChange={(e) => setSize(e.target.value)}>
@@ -131,7 +159,7 @@ export function TransactionsPage() {
   function apply(next: TransactionFilter) {
     const out = new URLSearchParams();
     for (const [key, value] of Object.entries(next)) {
-      if (value === undefined || value === '') continue;
+      if (value === undefined || value === '' || value === false) continue;
       if (key === 'page' && value === 0) continue;
       if (key === 'size' && value === 20) continue;
       out.set(key, String(value));
@@ -174,6 +202,7 @@ export function TransactionsPage() {
                   <th scope="col">Category</th>
                   <th scope="col">Account</th>
                   <th scope="col">Type</th>
+                  <th scope="col">Source</th>
                   <th scope="col" className="num">
                     Amount
                   </th>
@@ -182,7 +211,7 @@ export function TransactionsPage() {
               <tbody>
                 {txns.data.content.length === 0 && (
                   <tr>
-                    <td colSpan={6}>No transactions match these filters.</td>
+                    <td colSpan={7}>No transactions match these filters.</td>
                   </tr>
                 )}
                 {txns.data.content.map((t) => (
@@ -198,6 +227,7 @@ export function TransactionsPage() {
                       {t.toAccountId && <> → {accountName(t.toAccountId)}</>}
                     </td>
                     <td>{kindLabel(t.kind)}</td>
+                    <td>{sourceLabel(t.source)}</td>
                     <td className={`num ${t.kind === 'EXPENSE' ? 'amount-out' : t.kind === 'INCOME' ? 'amount-in' : ''}`}>
                       <Money amount={t.amount} currency={t.currency} />
                     </td>

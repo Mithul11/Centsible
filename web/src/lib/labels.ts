@@ -44,3 +44,20 @@ export const FLAG_LABELS: Record<InjectionFlag, string> = {
   EMBEDDED_URL: 'Contains a web address',
   ACTION_REQUEST: 'Asks an AI to take an action',
 };
+
+const SOURCES: Record<string, string> = {
+  MANUAL: 'Manual',
+  CHAT: 'Quick entry',
+  CSV: 'CSV statement',
+  PDF: 'PDF statement',
+  EMAIL: 'Bank email',
+  RECEIPT: 'Receipt',
+  AGGREGATOR: 'Account Aggregator',
+  SEED: 'Demo data',
+};
+
+/** Where a transaction came from, for the audit trail. */
+export function sourceLabel(source: string | null | undefined): string {
+  if (!source) return '—';
+  return SOURCES[source] ?? source;
+}

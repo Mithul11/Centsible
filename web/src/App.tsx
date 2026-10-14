@@ -10,6 +10,10 @@ import { AccountsPage } from './pages/AccountsPage';
 import { AuthPage } from './pages/AuthPage';
 import { BudgetsPage } from './pages/BudgetsPage';
 import { CategoriesPage } from './pages/CategoriesPage';
+import { ChatPage } from './pages/ChatPage';
+import { GmailCallbackPage, GmailPage } from './pages/GmailPage';
+import { MonthEndPage } from './pages/MonthEndPage';
+import { ProposalsPage } from './pages/ProposalsPage';
 import { ComingSoonPage } from './pages/ComingSoonPage';
 import { HomePage } from './pages/HomePage';
 import { LoanDetailPage } from './pages/LoanDetailPage';
@@ -47,11 +51,6 @@ function ClearCacheOnSignOut() {
   return null;
 }
 
-const SOON: { path: string; title: string; description: string }[] = [
-  { path: 'chat', title: 'Chat', description: 'Ask questions about your money. Replies stream in and only use numbers computed by Centsible.' },
-  { path: 'month-end', title: 'Month-end review', description: 'A summary of the month with what went well and what to adjust.' },
-];
-
 export function App() {
   const [queryClient] = useState(createQueryClient);
   return (
@@ -82,6 +81,9 @@ export function App() {
               }
             />
             <Route path="plans" element={<PlansPage />} />
+            <Route path="proposals" element={<ProposalsPage />} />
+            <Route path="chat" element={<ChatPage />} />
+            <Route path="month-end" element={<MonthEndPage />} />
             <Route path="accounts" element={<AccountsPage />} />
             <Route path="transactions" element={<TransactionsPage />} />
             <Route path="transactions/:id" element={<TransactionDetailPage />} />
@@ -89,9 +91,8 @@ export function App() {
             <Route path="categories" element={<CategoriesPage />} />
             <Route path="settings" element={<Navigate to="/settings/tokens" replace />} />
             <Route path="settings/tokens" element={<TokensPage />} />
-            {SOON.map((s) => (
-              <Route key={s.path} path={s.path} element={<ComingSoonPage title={s.title} description={s.description} />} />
-            ))}
+            <Route path="settings/gmail" element={<GmailPage />} />
+            <Route path="settings/gmail/callback" element={<GmailCallbackPage />} />
             <Route path="*" element={<ComingSoonPage title="Page not found" description="There is nothing at this address." />} />
           </Route>
         </Routes>

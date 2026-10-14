@@ -2,8 +2,10 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { queryKeys, transactionsApi } from '../api/endpoints';
 import { RECORDABLE_KINDS, type AccountResponse, type RecordTransactionRequest, type TransactionKind } from '../api/types';
+import { CATEGORY_LIST_ID } from '../components/CategoryOptions';
 import { AmountField, SelectField, TextField } from '../components/Field';
 import { ProblemAlert } from '../components/ProblemAlert';
+import { mergeFieldErrors } from '../lib/problem';
 import { todayInIndia } from '../lib/dates';
 import { kindLabel } from '../lib/labels';
 import { LEDGER_AMOUNT, normalizeAmountInput, validateAmount } from '../lib/money';
@@ -22,7 +24,7 @@ export function RecordTransactionForm({ accounts, onDone }: { accounts: AccountR
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState('');
   const [tags, setTags] = useState('');
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [clientErrors, setErrors] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState<string | null>(null);
 
   const record = useMutation({
@@ -38,6 +40,7 @@ export function RecordTransactionForm({ accounts, onDone }: { accounts: AccountR
       void queryClient.invalidateQueries({ queryKey: queryKeys.accounts });
     },
   });
+  const errors = mergeFieldErrors(clientErrors, record.error, { accountId: 'accountId', toAccountId: 'toAccountId', amount: 'amount', date: 'date' });
 
   const account = accounts.find((a) => a.id === accountId);
 
@@ -118,11 +121,11 @@ export function RecordTransactionForm({ accounts, onDone }: { accounts: AccountR
       <TextField label="Date" type="date" value={date} onChange={(e) => setDate(e.target.value)} error={errors.date} required />
       <TextField label="Description" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={500} />
       {kind !== 'TRANSFER' && (
-        <TextField label="Category" value={category} onChange={(e) => setCategory(e.target.value)} maxLength={64} hint="Leave blank to apply your rules." />
+        <TextField label="Category" list={CATEGORY_LIST_ID} value={category} onChange={(e) => setCategory(e.target.value)} maxLength={64} hint="Leave blank to apply your rules." />
       )}
       <TextField label="Tags" value={tags} onChange={(e) => setTags(e.target.value)} hint="Comma separated, e.g. work, trip." />
       <div className="span-all">
-        <ProblemAlert error={record.error} />
+        <ProblemAlert error={record.error} inlineFields={['accountId', 'toAccountId', 'amount', 'date']} />
         {saved && (
           <p className="alert alert-success" role="status">
             {saved}

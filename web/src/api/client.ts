@@ -11,6 +11,8 @@ export interface RequestOptions {
   /** Public endpoints (signup/login/refresh) send no bearer token and never trigger a refresh. */
   auth?: boolean;
   signal?: AbortSignal;
+  /** Overrides the Accept header (the chat stream asks for text/event-stream). */
+  accept?: string;
 }
 
 export interface ApiResponse<T> {
@@ -58,7 +60,7 @@ function buildUrl(path: string, query?: RequestOptions['query']): string {
 }
 
 async function send(path: string, options: RequestOptions): Promise<Response> {
-  const headers: Record<string, string> = { Accept: 'application/json, application/problem+json' };
+  const headers: Record<string, string> = { Accept: options.accept ?? 'application/json, application/problem+json' };
   let body: BodyInit | undefined;
   if (options.body instanceof FormData) {
     body = options.body;
@@ -84,10 +86,10 @@ async function send(path: string, options: RequestOptions): Promise<Response> {
 }
 
 /**
- * Calls the API. On a 401 from an authenticated call it tries one refresh and retries once; if that fails the
- * in-memory session is cleared, which sends the user to the login screen. Errors are thrown as ApiError.
+ * Sends a request. On a 401 from an authenticated call it tries one refresh and retries once; if that fails the
+ * in-memory session is cleared, which sends the user to the login screen.
  */
-export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<ApiResponse<T>> {
+async function sendWithRefresh(path: string, options: RequestOptions): Promise<Response> {
   let res = await send(path, options);
   if (res.status === 401 && options.auth !== false && session.isSignedIn()) {
     const refreshed = await refreshSession();
@@ -98,6 +100,12 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       session.clear(true);
     }
   }
+  return res;
+}
+
+/** Calls the API (see sendWithRefresh for 401 handling). Errors are thrown as ApiError. */
+export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<ApiResponse<T>> {
+  const res = await sendWithRefresh(path, options);
   if (!res.ok) {
     throw problemFromBody(res.status, await res.text().catch(() => ''), res.headers.get('Retry-After'));
   }
@@ -107,6 +115,18 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     status: res.status,
     replayed: res.headers.get('Idempotent-Replayed') === 'true',
   };
+}
+
+/**
+ * Like apiRequest, but returns the successful Response unread so the caller can consume a streamed body
+ * (Server-Sent Events). Errors before streaming are thrown as ApiError, with Retry-After on a 429.
+ */
+export async function apiStream(path: string, options: RequestOptions = {}): Promise<Response> {
+  const res = await sendWithRefresh(path, options);
+  if (!res.ok) {
+    throw problemFromBody(res.status, await res.text().catch(() => ''), res.headers.get('Retry-After'));
+  }
+  return res;
 }
 
 export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {

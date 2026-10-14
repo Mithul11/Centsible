@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import type { ApiResponse } from '../api/client';
 import { queryKeys } from '../api/endpoints';
 import type { ConfirmResponse, ConfirmRowRequest, PreviewResponse } from '../api/types';
+import { CATEGORY_LIST_ID } from '../components/CategoryOptions';
 import { Money } from '../components/Money';
 import { ProblemAlert } from '../components/ProblemAlert';
 import { formatLocalDate } from '../lib/dates';
@@ -15,10 +16,12 @@ export interface PreviewReviewProps {
   /** Sends the confirm request; the caller derives the Idempotency-Key from the rows. */
   confirm: (rows: ConfirmRowRequest[]) => Promise<ApiResponse<ConfirmResponse>>;
   onStartOver: () => void;
+  /** After a successful confirm, with the preview indices that were sent (e.g. to clear pending email alerts). */
+  onConfirmed?: (indices: number[]) => void;
 }
 
 /** Preview table with duplicate and injection flags, row selection and category edits, then confirm. */
-export function PreviewReview({ preview, confirm, onStartOver }: PreviewReviewProps) {
+export function PreviewReview({ preview, confirm, onStartOver, onConfirmed }: PreviewReviewProps) {
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<Set<number>>(
     () => new Set(preview.rows.flatMap((row, i) => (selectedByDefault(row) ? [i] : []))),
@@ -28,6 +31,8 @@ export function PreviewReview({ preview, confirm, onStartOver }: PreviewReviewPr
   const submit = useMutation({
     mutationFn: () => confirm(confirmRows(preview.rows, selected, categories)),
     onSuccess: () => {
+      onConfirmed?.(preview.rows.flatMap((_, i) => (selected.has(i) ? [i] : [])));
+      void queryClient.invalidateQueries({ queryKey: queryKeys.categories });
       void queryClient.invalidateQueries({ queryKey: queryKeys.transactions });
       void queryClient.invalidateQueries({ queryKey: queryKeys.accounts });
     },
@@ -175,6 +180,7 @@ export function PreviewReview({ preview, confirm, onStartOver }: PreviewReviewPr
                         </label>
                         <input
                           id={`cat-${i}`}
+                          list={CATEGORY_LIST_ID}
                           className="input-compact"
                           value={categories[i] ?? row.suggestedCategory ?? ''}
                           onChange={(e) => setCategories((c) => ({ ...c, [i]: e.target.value }))}

@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { CATEGORY_LIST_ID } from './CategoryOptions';
 import { useId, useState, type FormEvent } from 'react';
 import { queryKeys, transactionsApi } from '../api/endpoints';
 import type { CorrectionResponse, TransactionResponse } from '../api/types';
@@ -45,6 +46,7 @@ export function CategoryCorrection({ txn, compact = false }: { txn: TransactionR
         </label>
         <input
           id={`${id}-cat`}
+          list={CATEGORY_LIST_ID}
           value={category}
           maxLength={64}
           onChange={(e) => setCategory(e.target.value)}

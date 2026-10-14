@@ -4,11 +4,12 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { accountsApi, queryKeys, transactionsApi } from '../api/endpoints';
 import type { ReverseTransactionRequest, SplitRequest, TransactionResponse, UpdateTransactionDetailsRequest } from '../api/types';
 import { CategoryCorrection } from '../components/CategoryCorrection';
+import { CATEGORY_LIST_ID } from '../components/CategoryOptions';
 import { AmountField, TextField } from '../components/Field';
 import { Money } from '../components/Money';
 import { ProblemAlert } from '../components/ProblemAlert';
 import { formatInstant, formatLocalDate, todayInIndia } from '../lib/dates';
-import { kindLabel } from '../lib/labels';
+import { kindLabel, sourceLabel } from '../lib/labels';
 import { LEDGER_AMOUNT, normalizeAmountInput, validateAmount } from '../lib/money';
 import { parseTags } from '../lib/tags';
 import { useActionKey } from '../lib/useActionKey';
@@ -74,7 +75,7 @@ function EditDetailsForm({ txn, onDone }: { txn: TransactionResponse; onDone: ()
         Edit details
       </h2>
       <TextField label="Description" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={500} />
-      <TextField label="Category" value={category} onChange={(e) => setCategory(e.target.value)} maxLength={64} />
+      <TextField label="Category" list={CATEGORY_LIST_ID} value={category} onChange={(e) => setCategory(e.target.value)} maxLength={64} />
       <TextField label="Tags" value={tags} onChange={(e) => setTags(e.target.value)} hint="Comma separated." />
       {allowsSplits && (
         <fieldset className="span-all">
@@ -209,6 +210,8 @@ export function TransactionDetailPage() {
               <dd>{txn.data.category ?? 'Uncategorized'}</dd>
               <dt>Tags</dt>
               <dd>{txn.data.tags && txn.data.tags.length > 0 ? txn.data.tags.join(', ') : '—'}</dd>
+              <dt>Source</dt>
+              <dd>{sourceLabel(txn.data.source)}</dd>
               <dt>Recorded</dt>
               <dd>{formatInstant(txn.data.createdAt)}</dd>
               <dt>Last updated</dt>

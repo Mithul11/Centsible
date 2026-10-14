@@ -49,6 +49,16 @@ import type {
   UpdateTransactionDetailsRequest,
   UserResponse,
   Uuid,
+  CategoriesResponse,
+  DismissResponse,
+  EmailPreviewRequest,
+  EmailPreviewResponse,
+  GmailConnectResponse,
+  GmailStatusResponse,
+  GmailSyncResponse,
+  PendingEmailResponse,
+  ProposalResponse,
+  ProposalStatus,
 } from './types';
 
 const id = (value: Uuid) => encodeURIComponent(value);
@@ -93,8 +103,10 @@ export const accountsApi = {
 };
 
 export const transactionsApi = {
-  search: (filter: TransactionFilter) =>
-    api<PageResponse<TransactionResponse>>('/api/transactions', { query: { ...filter } }),
+  search: ({ uncategorized, ...rest }: TransactionFilter) =>
+    api<PageResponse<TransactionResponse>>('/api/transactions', {
+      query: { ...rest, uncategorized: uncategorized ? 'true' : undefined },
+    }),
   get: (transactionId: Uuid) => api<TransactionResponse>(`/api/transactions/${id(transactionId)}`),
   record: (body: RecordTransactionRequest, idempotencyKey: string) =>
     apiRequest<TransactionResponse>('/api/transactions', { method: 'POST', body, idempotencyKey }),
@@ -115,13 +127,19 @@ export const transactionsApi = {
 export const importApi = {
   formats: () => api<FormatResponse[]>('/api/import/formats'),
 
-  previewStatement(file: File, accountId: Uuid, format?: string) {
-    // Some systems give .csv files no MIME type; the API only accepts CSV-like types.
-    const upload = file.type ? file : new File([file], file.name, { type: 'text/csv' });
+  /**
+   * Uploads a CSV or PDF statement for preview. `password` opens a protected PDF; it is only placed in this one
+   * multipart body (never in a URL, log or cache) and the caller drops it as soon as the request is sent.
+   */
+  previewStatement(file: File, accountId: Uuid, format?: string, password?: string) {
+    // Some systems give files no MIME type; the API only accepts CSV-like and PDF types.
+    const fallbackType = /\.pdf$/i.test(file.name) ? 'application/pdf' : 'text/csv';
+    const upload = file.type ? file : new File([file], file.name, { type: fallbackType });
     const form = new FormData();
     form.append('file', upload);
     form.append('accountId', accountId);
     if (format) form.append('format', format);
+    if (password) form.append('password', password);
     return api<PreviewResponse>('/api/import/statements/preview', { method: 'POST', body: form });
   },
 
@@ -136,6 +154,30 @@ export const importApi = {
 
   confirmEntries: (body: EntriesConfirmRequest, idempotencyKey: string) =>
     apiRequest<ConfirmResponse>('/api/import/entries/confirm', { method: 'POST', body, idempotencyKey }),
+};
+
+// ---------------------------------------------------------------- bank-alert emails and Gmail
+
+export const emailImportApi = {
+  pending: () => api<PendingEmailResponse[]>('/api/import/email/pending'),
+  preview: (body: EmailPreviewRequest) =>
+    api<EmailPreviewResponse>('/api/import/email/preview', { method: 'POST', body }),
+  dismiss: (ids: Uuid[]) => api<DismissResponse>('/api/import/email/dismiss', { method: 'POST', body: { ids } }),
+};
+
+export const gmailApi = {
+  status: () => api<GmailStatusResponse>('/api/gmail/status'),
+  connect: () => api<GmailConnectResponse>('/api/gmail/connect', { method: 'POST' }),
+  completeConnect: (code: string, state: string) =>
+    api<GmailStatusResponse>('/api/gmail/connect/callback', { method: 'POST', body: { code, state } }),
+  disconnect: () => api<void>('/api/gmail/connection', { method: 'DELETE' }),
+  sync: () => api<GmailSyncResponse>('/api/gmail/sync', { method: 'POST' }),
+};
+
+// ---------------------------------------------------------------- categories
+
+export const categoriesApi = {
+  list: () => api<CategoriesResponse>('/api/categories'),
 };
 
 // ---------------------------------------------------------------- categorization rules
@@ -165,7 +207,10 @@ export const budgetsApi = {
 };
 
 export const goalsApi = {
-  list: () => api<GoalResponse[]>('/api/goals'),
+  list: (includeArchived = false) =>
+    api<GoalResponse[]>('/api/goals', { query: { includeArchived: includeArchived ? 'true' : undefined } }),
+  archive: (goalId: Uuid, expectedVersion: number) =>
+    api<GoalResponse>(`/api/goals/${id(goalId)}/archive`, { method: 'POST', body: { expectedVersion } }),
   create: (body: CreateGoalRequest) => api<GoalResponse>('/api/goals', { method: 'POST', body }),
   update: (goalId: Uuid, body: UpdateGoalRequest) =>
     api<GoalResponse>(`/api/goals/${id(goalId)}`, { method: 'PUT', body }),
@@ -189,6 +234,10 @@ export const loansApi = {
 
 export const mabApi = {
   status: (accountId: Uuid, month?: string) => api<MabResponse>(`/api/accounts/${id(accountId)}/mab`, { query: { month } }),
+  getRequirement: (accountId: Uuid) =>
+    api<MabRequirementResponse>(`/api/accounts/${id(accountId)}/mab-requirement`),
+  removeRequirement: (accountId: Uuid) =>
+    api<void>(`/api/accounts/${id(accountId)}/mab-requirement`, { method: 'DELETE' }),
   setRequirement: (accountId: Uuid, requiredMab: string) =>
     api<MabRequirementResponse>(`/api/accounts/${id(accountId)}/mab-requirement`, {
       method: 'PUT',
@@ -215,12 +264,25 @@ export const plansApi = {
       method: 'POST',
       body: { expectedVersion },
     }),
-  list: (month?: string) => api<PlanResponse[]>('/api/plans', { query: { month } }),
+  list: (month?: string, includeDiscarded = false) =>
+    api<PlanResponse[]>('/api/plans', { query: { month, includeDiscarded: includeDiscarded ? 'true' : undefined } }),
   create: (body: CreatePlanRequest) => api<PlanResponse>('/api/plans', { method: 'POST', body }),
   update: (planId: Uuid, body: UpdatePlanRequest) =>
     api<PlanResponse>(`/api/plans/${id(planId)}`, { method: 'PUT', body }),
   approve: (planId: Uuid, expectedVersion: number) =>
     api<PlanResponse>(`/api/plans/${id(planId)}/approval`, { method: 'POST', body: { expectedVersion } }),
+  discard: (planId: Uuid, expectedVersion: number) =>
+    api<PlanResponse>(`/api/plans/${id(planId)}/discard`, { method: 'POST', body: { expectedVersion } }),
+};
+
+// ---------------------------------------------------------------- proposals
+
+export const proposalsApi = {
+  list: (status?: ProposalStatus, limit = 50) =>
+    api<ProposalResponse[]>('/api/proposals', { query: { status, limit } }),
+  get: (proposalId: Uuid) => api<ProposalResponse>(`/api/proposals/${id(proposalId)}`),
+  approve: (proposalId: Uuid) => api<ProposalResponse>(`/api/proposals/${id(proposalId)}/approval`, { method: 'POST' }),
+  reject: (proposalId: Uuid) => api<ProposalResponse>(`/api/proposals/${id(proposalId)}/rejection`, { method: 'POST' }),
 };
 
 /** TanStack Query keys. */
@@ -236,15 +298,23 @@ export const queryKeys = {
   budgets: ['budgets'] as const,
   budgetMonth: (month: string) => ['budgets', month] as const,
   goals: ['goals'] as const,
+  goalList: (includeArchived: boolean) => ['goals', 'list', includeArchived] as const,
   goalContributions: (goalId: Uuid) => ['goals', 'contributions', goalId] as const,
   loans: ['loans'] as const,
   loanStatus: (loanId: Uuid) => ['loans', 'status', loanId] as const,
   mab: ['mab'] as const,
   mabStatus: (accountId: Uuid, month: string) => ['mab', accountId, month] as const,
+  mabRequirement: (accountId: Uuid) => ['mab', accountId, 'requirement'] as const,
   safeToSpend: ['safe-to-spend'] as const,
   recurring: ['recurring'] as const,
   plannedEvents: ['planned-events'] as const,
   plannedEventRange: (from: string, to: string) => ['planned-events', from, to] as const,
   plans: ['plans'] as const,
   planMonth: (month: string) => ['plans', month] as const,
+  planList: (month: string | undefined, includeDiscarded: boolean) => ['plans', 'list', month ?? 'all', includeDiscarded] as const,
+  categories: ['categories'] as const,
+  proposals: ['proposals'] as const,
+  proposalList: (status: ProposalStatus | 'ALL') => ['proposals', status] as const,
+  pendingEmails: ['import', 'email', 'pending'] as const,
+  gmailStatus: ['gmail', 'status'] as const,
 };

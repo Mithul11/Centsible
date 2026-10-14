@@ -124,3 +124,41 @@ export function humanizeField(field: string): string {
     .trim()
     .toLowerCase();
 }
+
+/** Removes the first matching prefix (e.g. "event.") from an API field path. */
+export function stripFieldPrefix(field: string, prefixes: readonly string[] = []): string {
+  for (const prefix of prefixes) {
+    if (field.startsWith(prefix)) return field.slice(prefix.length);
+  }
+  return field;
+}
+
+/**
+ * Field errors from a 400 problem, keyed by field path (after stripping `prefixes`), so forms can show each message
+ * next to its input. The first message per field wins. Anything that is not an ApiError gives an empty map.
+ */
+export function fieldErrorMap(error: unknown, prefixes: readonly string[] = []): Record<string, string> {
+  const map: Record<string, string> = {};
+  if (!(error instanceof ApiError)) return map;
+  for (const fe of error.fieldErrors) {
+    const key = stripFieldPrefix(fe.field, prefixes);
+    if (!(key in map)) map[key] = fe.message;
+  }
+  return map;
+}
+
+/** Client-side errors first, then server field errors for the fields the form shows. */
+export function mergeFieldErrors(
+  client: Readonly<Record<string, string>>,
+  error: unknown,
+  fields: Readonly<Record<string, string>>,
+  prefixes: readonly string[] = [],
+): Record<string, string> {
+  const server = fieldErrorMap(error, prefixes);
+  const out: Record<string, string> = { ...client };
+  for (const [formKey, apiField] of Object.entries(fields)) {
+    const message = server[apiField];
+    if (!out[formKey] && message) out[formKey] = message;
+  }
+  return out;
+}

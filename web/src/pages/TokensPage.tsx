@@ -5,6 +5,8 @@ import { ALL_SCOPES, type CreatedTokenResponse, type CreateTokenRequest, type To
 import { CopyButton } from '../components/CopyButton';
 import { SelectField, TextField } from '../components/Field';
 import { ProblemAlert } from '../components/ProblemAlert';
+import { mergeFieldErrors } from '../lib/problem';
+import { SettingsNav } from '../components/SettingsNav';
 import { formatInstant, isPast } from '../lib/dates';
 
 const SCOPE_DESCRIPTIONS: Record<string, string> = {
@@ -51,7 +53,7 @@ function CreateTokenForm({ onCreated }: { onCreated: (t: CreatedTokenResponse) =
   const [name, setName] = useState('');
   const [scopes, setScopes] = useState<Set<string>>(new Set(['txn:read']));
   const [expires, setExpires] = useState('30');
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [clientErrors, setErrors] = useState<Record<string, string>>({});
 
   const create = useMutation({
     mutationFn: (body: CreateTokenRequest) => tokensApi.create(body),
@@ -63,6 +65,7 @@ function CreateTokenForm({ onCreated }: { onCreated: (t: CreatedTokenResponse) =
       onCreated(created);
     },
   });
+  const errors = mergeFieldErrors(clientErrors, create.error, { name: 'name', scopes: 'scopes' });
 
   function toggle(scope: string) {
     setScopes((prev) => {
@@ -120,7 +123,7 @@ function CreateTokenForm({ onCreated }: { onCreated: (t: CreatedTokenResponse) =
         )}
       </fieldset>
       <div className="span-all">
-        <ProblemAlert error={create.error} />
+        <ProblemAlert error={create.error} inlineFields={['name', 'scopes']} />
         <button type="submit" className="btn btn-primary" disabled={create.isPending}>
           {create.isPending ? 'Creating…' : 'Create token'}
         </button>
@@ -177,6 +180,7 @@ export function TokensPage() {
   return (
     <section aria-labelledby="tokens-title">
       <h1 id="tokens-title">Settings: personal access tokens</h1>
+      <SettingsNav />
       <p className="muted">
         Tokens let scripts and external tools read or propose changes with limited scopes. They can never move money.
       </p>

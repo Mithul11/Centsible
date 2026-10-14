@@ -4,10 +4,12 @@ import { Link } from 'react-router';
 import { queryKeys, rulesApi, transactionsApi } from '../api/endpoints';
 import type { CreateRuleRequest, RuleMatchType, RuleResponse, TransactionFilter } from '../api/types';
 import { CategoryCorrection } from '../components/CategoryCorrection';
+import { CATEGORY_LIST_ID } from '../components/CategoryOptions';
 import { SelectField, TextField } from '../components/Field';
 import { Money } from '../components/Money';
 import { Pagination } from '../components/Pagination';
 import { ProblemAlert } from '../components/ProblemAlert';
+import { mergeFieldErrors } from '../lib/problem';
 import { formatInstant, formatLocalDate } from '../lib/dates';
 
 function CreateRuleForm() {
@@ -16,7 +18,7 @@ function CreateRuleForm() {
   const [pattern, setPattern] = useState('');
   const [category, setCategory] = useState('');
   const [priority, setPriority] = useState('');
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [clientErrors, setErrors] = useState<Record<string, string>>({});
 
   const create = useMutation({
     mutationFn: (body: CreateRuleRequest) => rulesApi.create(body),
@@ -27,6 +29,7 @@ function CreateRuleForm() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.rules });
     },
   });
+  const errors = mergeFieldErrors(clientErrors, create.error, { pattern: 'pattern', category: 'category', priority: 'priority' });
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -61,7 +64,7 @@ function CreateRuleForm() {
         hint="Case-insensitive, e.g. SWIGGY."
         autoComplete="off"
       />
-      <TextField label="Category" value={category} onChange={(e) => setCategory(e.target.value)} error={errors.category} maxLength={64} />
+      <TextField label="Category" list={CATEGORY_LIST_ID} value={category} onChange={(e) => setCategory(e.target.value)} error={errors.category} maxLength={64} />
       <TextField
         label="Priority (optional)"
         value={priority}
@@ -71,7 +74,7 @@ function CreateRuleForm() {
         hint="0 to 1000. Higher priority rules win when several match."
       />
       <div className="span-all">
-        <ProblemAlert error={create.error} />
+        <ProblemAlert error={create.error} inlineFields={['pattern', 'category', 'priority']} />
         <button type="submit" className="btn btn-primary" disabled={create.isPending}>
           {create.isPending ? 'Adding…' : 'Add rule'}
         </button>
@@ -115,7 +118,8 @@ function RuleRow({ rule }: { rule: RuleResponse }) {
 
 function RecentForReview() {
   const [page, setPage] = useState(0);
-  const filter: TransactionFilter = { page, size: 10 };
+  const [onlyUncategorized, setOnlyUncategorized] = useState(true);
+  const filter: TransactionFilter = { page, size: 10, uncategorized: onlyUncategorized || undefined };
   const txns = useQuery({
     queryKey: queryKeys.transactionSearch(filter),
     queryFn: () => transactionsApi.search(filter),
@@ -128,9 +132,22 @@ function RecentForReview() {
       <p className="muted">
         Fix a category here. Keeping “Create a rule” ticked teaches Centsible to categorise this merchant the same way next time.
       </p>
+      <label className="checkbox">
+        <input
+          type="checkbox"
+          checked={onlyUncategorized}
+          onChange={(e) => {
+            setOnlyUncategorized(e.target.checked);
+            setPage(0);
+          }}
+        />
+        Only uncategorized
+      </label>
       <ProblemAlert error={txns.error} />
       {txns.isPending && <p role="status">Loading…</p>}
-      {txns.data && reviewable.length === 0 && <p>No expenses or income to review on this page.</p>}
+      {txns.data && reviewable.length === 0 && (
+        <p>{onlyUncategorized ? 'Everything is categorized.' : 'No expenses or income to review on this page.'}</p>
+      )}
       <ul className="review-list">
         {reviewable.map((t) => (
           <li key={`${t.id}-${t.version}`} className="review-item">
