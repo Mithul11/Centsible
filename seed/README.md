@@ -7,10 +7,18 @@ Everything here is fabricated. The banks, people, merchants' UPI handles (`@okde
 |---|---|
 | `statements/aster-demo-bank-sample.csv` | Sample statement for the fictional **Aster Demo Bank** (`aster-csv`): preamble, `dd/MM/yyyy`, separate Debit/Credit columns. |
 | `statements/kestrel-sample-bank-sample.csv` | Sample statement for the fictional **Kestrel Sample Bank** (`kestrel-csv`): `dd-MMM-yyyy`, one Amount column plus `DR`/`CR`. |
+| `statements/aster-demo-bank-sample.pdf` | The Aster sample as a PDF (`aster-pdf`): one row per line, cells separated by `\|`, plus one deliberately bad row (31/02/2026) to show row-level errors. |
+| `statements/kestrel-sample-bank-protected.pdf` | The Kestrel sample as an AES-256 password-protected PDF (`kestrel-pdf`). Its fabricated fixture password is `DemoPdfStatementWriter.KESTREL_SAMPLE_PASSWORD`. |
+| `emails/*.eml` | Synthetic bank alert emails for both banks: debit, credit, EMI debit and balance alerts, one with injected instructions (flagged), and one from a spoofed sender (refused). Their references match the statement samples, so they dedup against CSV and PDF imports. |
 | `demo/aster-demo-6-months.csv` | The demo dataset (Apr to Sep 2026) exported as an Aster statement. You can upload it through the import preview. |
 
 The statement samples are byte-for-byte copies of `centsible-core/src/test/resources/statements/`. A test fails
 if they drift apart.
+
+The PDFs are written by `com.centsible.core.seed.DemoPdfStatementWriter` (PDFBox). Regenerate them with
+`java -cp "centsible-core/target/classes;<pdfbox classpath>" com.centsible.core.seed.DemoPdfStatementWriter seed/statements`
+and copy them to `centsible-core/src/test/resources/statements/`. Encryption is randomised, so the bytes change on
+every run; the tests only require the seed and test copies to be identical.
 
 ## Demo data generator
 

@@ -35,6 +35,8 @@
         <bucket4j.version>8.21.0</bucket4j.version>
         <!-- CSV bank statement parsing (import pipeline). -->
         <commons-csv.version>1.14.1</commons-csv.version>
+        <!-- PDF bank statement text extraction (import pipeline). -->
+        <pdfbox.version>3.0.8</pdfbox.version>
         <!-- Flyway, the PostgreSQL driver and Testcontainers are managed by the Spring Boot parent. -->
     </properties>
 
@@ -82,6 +84,11 @@
                 <groupId>org.apache.commons</groupId>
                 <artifactId>commons-csv</artifactId>
                 <version>${commons-csv.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.pdfbox</groupId>
+                <artifactId>pdfbox</artifactId>
+                <version>${pdfbox.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

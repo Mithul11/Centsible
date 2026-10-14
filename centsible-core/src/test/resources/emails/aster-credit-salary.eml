@@ -1,0 +1,12 @@
+From: Aster Demo Bank Alerts <alerts@asterdemobank.example>
+To: demo.user@centsible.test
+Subject: Aster Demo Bank: Credit alert (SYNTHETIC SAMPLE)
+Date: Sun, 01 Mar 2026 09:00:00 +0530
+Message-ID: <aster-0002@asterdemobank.example>
+
+Dear Customer,
+
+Rs. 85,000.00 has been credited to your account XXXXXXXX0001 on 01/03/2026 by
+NEFT CR-ACME DEMO SOFTWARE PVT LTD-SALARY MAR 2026. Ref No: NEFTDEMO00000001.
+
+This is a synthetic sample alert from a fictional bank.

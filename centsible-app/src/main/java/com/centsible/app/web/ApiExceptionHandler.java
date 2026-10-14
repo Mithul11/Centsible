@@ -5,6 +5,7 @@ import com.centsible.core.common.ConflictException;
 import com.centsible.core.common.DomainValidationException;
 import com.centsible.core.common.NotFoundException;
 import com.centsible.core.idempotency.IdempotencyKeyReusedException;
+import com.centsible.core.importing.email.GmailClient;
 import com.centsible.core.money.CurrencyMismatchException;
 import com.centsible.core.money.InvalidAmountException;
 import com.centsible.core.money.MoneyOutOfRangeException;
@@ -188,6 +189,13 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
                     .map(Path.Node::getName).orElse(null);
         }
         return last == null || last.isBlank() ? "request" : last;
+    }
+
+    /** Gmail failures: a fixed message, so no token, code or email content can reach the response. */
+    @ExceptionHandler(GmailClient.GmailClientException.class)
+    public ProblemDetail handleGmailFailure(GmailClient.GmailClientException exception) {
+        log.warn("Gmail call failed");
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY, "Gmail could not be reached; try again later.");
     }
 
     @ExceptionHandler(ConflictException.class)

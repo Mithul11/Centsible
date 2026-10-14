@@ -30,6 +30,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -53,6 +54,8 @@ import java.util.UUID;
 public class ImportService {
 
     private static final Set<TransactionSource> ENTRY_SOURCES = Set.of(TransactionSource.MANUAL, TransactionSource.CHAT);
+    private static final Set<TransactionSource> STATEMENT_SOURCES = Set.of(TransactionSource.CSV,
+            TransactionSource.PDF, TransactionSource.EMAIL);
 
     private final StatementParsers parsers;
     private final AccountService accounts;
@@ -130,7 +133,26 @@ public class ImportService {
         requireInrAccount(userId, accountId);
         StatementParser parser = parsers.select(file, formatId);
         ParseResult result = parser.parse(file, accountId);
-        return preview(userId, accountId, TransactionSource.CSV, parser.formatId(), result.rows(), result.errors());
+        TransactionSource source = file.kind() == StatementFile.Kind.PDF ? TransactionSource.PDF : TransactionSource.CSV;
+        return preview(userId, accountId, source, parser.formatId(), result.rows(), result.errors());
+    }
+
+    /**
+     * Preview of rows another importer already parsed (bank alert emails). Same dedup, categories and flags as a
+     * statement; nothing is persisted. Every row must belong to {@code accountId} and come from {@code source}.
+     */
+    public Preview previewParsed(UUID userId, UUID accountId, TransactionSource source, String formatId,
+                                 List<ParsedRow> rows, List<RowError> errors) {
+        if (!STATEMENT_SOURCES.contains(source)) {
+            throw new DomainValidationException("source must be CSV, PDF or EMAIL.");
+        }
+        requireInrAccount(userId, accountId);
+        for (ParsedRow row : rows) {
+            if (!row.transaction().accountId().equals(accountId) || row.transaction().source() != source) {
+                throw new IllegalArgumentException("Rows must match the preview's account and source.");
+            }
+        }
+        return preview(userId, accountId, source, formatId, rows, errors);
     }
 
     public Preview previewChat(UUID userId, UUID accountId, String text) {
@@ -181,18 +203,20 @@ public class ImportService {
             }
             CategorySuggestion category = categorizer.suggest(
                     new CategorizationInput(txn.description(), txn.direction(), txn.amount())).orElse(null);
-            rows.add(new PreviewRow(row.lineNumber(), txn, duplicate, category,
-                    InjectionDetector.scan(txn.description())));
+            Set<InjectionFlag> flags = EnumSet.noneOf(InjectionFlag.class);
+            flags.addAll(InjectionDetector.scan(txn.description()));
+            flags.addAll(row.sourceFlags());
+            rows.add(new PreviewRow(row.lineNumber(), txn, duplicate, category, flags));
         }
         return new Preview(formatId, accountId, source, rows, errors);
     }
 
     // ------------------------------------------------------------------ confirm
 
-    /** Statement rows: requires the {@code import:run} scope at the API. */
+    /** Statement and bank-alert rows (CSV, PDF, EMAIL): requires the {@code import:run} scope at the API. */
     public ConfirmResult confirmStatement(UUID userId, IdempotencyKey key, ConfirmCommand command) {
-        if (command.source() != TransactionSource.CSV) {
-            throw new DomainValidationException("source must be CSV.");
+        if (!STATEMENT_SOURCES.contains(command.source())) {
+            throw new DomainValidationException("source must be CSV, PDF or EMAIL.");
         }
         requireInrAccount(userId, command.accountId());
         return confirm(userId, key, command);

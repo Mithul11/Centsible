@@ -81,9 +81,11 @@ public final class ImportDtos {
                                     @Size(max = 64) String category) {
     }
 
+    /** {@code source} is CSV (the default), PDF or EMAIL: whatever the preview reported. */
     public record StatementConfirmRequest(@NotNull UUID accountId,
                                           @NotEmpty @Size(max = ImportLimits.MAX_CONFIRM_ROWS)
-                                          List<@Valid @NotNull ConfirmRowRequest> rows) {
+                                          List<@Valid @NotNull ConfirmRowRequest> rows,
+                                          TransactionSource source) {
     }
 
     /** {@code source} is MANUAL or CHAT. */

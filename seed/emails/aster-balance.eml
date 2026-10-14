@@ -1,0 +1,11 @@
+From: Aster Demo Bank Alerts <alerts@asterdemobank.example>
+To: demo.user@centsible.test
+Subject: Aster Demo Bank: Balance update (SYNTHETIC SAMPLE)
+Date: Tue, 31 Mar 2026 21:00:00 +0530
+Message-ID: <aster-0004@asterdemobank.example>
+
+Dear Customer,
+
+The available balance in your account XXXXXXXX0001 as on 31/03/2026 is Rs. 90,318.50.
+
+This is a synthetic sample alert from a fictional bank.
