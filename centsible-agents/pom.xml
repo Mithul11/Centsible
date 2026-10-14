@@ -34,5 +34,19 @@
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <!--
+          Live eval layer only (skipped without CENTSIBLE_LLM_PROVIDER and a key): the provider ChatModels, built in
+          the test and still reached only through GuardedChatClientFactory. Versions from the spring-ai-bom.
+        -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-anthropic</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-openai</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 </project>

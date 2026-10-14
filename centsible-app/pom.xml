@@ -29,6 +29,18 @@
             <artifactId>centsible-mcp</artifactId>
         </dependency>
 
+        <!--
+          LLM providers for the chat agents (versions from the spring-ai-bom). Exactly one is active, chosen by
+          spring.ai.model.chat=${CENTSIBLE_LLM_PROVIDER:none}; with "none" no ChatModel exists and /api/chat is 503.
+        -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-starter-model-anthropic</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-starter-model-openai</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>

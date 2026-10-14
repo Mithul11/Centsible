@@ -22,6 +22,33 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  ai:
+    # LLM provider for the chat agents: anthropic, openai or none (default). With none no ChatModel bean exists,
+    # the app still starts and POST /api/chat answers 503. Keys and model names come only from the environment.
+    model:
+      chat: ${CENTSIBLE_LLM_PROVIDER:none}
+      # Only chat models are used; keep the provider starters' other model types off.
+      embedding: none
+      image: none
+      moderation: none
+      audio:
+        speech: none
+        transcription: none
+    chat:
+      client:
+        # No auto-configured ChatClient.Builder: GuardedChatClientFactory is the only way to reach a model.
+        enabled: false
+    anthropic:
+      api-key: ${ANTHROPIC_API_KEY:}
+      chat:
+        options:
+          model: ${ANTHROPIC_MODEL:claude-sonnet-5-5}
+          max-tokens: ${CENTSIBLE_LLM_MAX_TOKENS:1024}
+    openai:
+      api-key: ${OPENAI_API_KEY:}
+      chat:
+        options:
+          model: ${OPENAI_MODEL:gpt-4.1-mini}
   servlet:
     multipart:
       # Statement uploads; ImportLimits.MAX_FILE_BYTES (1 MiB) is also checked in code.
@@ -43,6 +70,15 @@ centsible:
     refresh-per-ip:
       capacity: 30
       period: 1m
+  chat:
+    # Messages per user to POST /api/chat (Bucket4j in Redis, fails closed like the auth limits).
+    rate-limit:
+      capacity: ${CENTSIBLE_CHAT_RATE_LIMIT:20}
+      period: 1m
+    # A request that runs longer is closed with an error event.
+    timeout: 120s
+    # Approximate size of each streamed chunk of the verified reply.
+    chunk-chars: 48
   mcp:
     # Optional MCP server (centsible-mcp). Off unless explicitly enabled.
     enabled: ${CENTSIBLE_MCP_ENABLED:false}
