@@ -1,4 +1,4 @@
-package com.centsible.agents.guardrail.untrusted;
+package com.centsible.tools.untrusted;
 
 import org.junit.jupiter.api.Test;
 

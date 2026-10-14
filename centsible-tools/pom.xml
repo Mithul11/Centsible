@@ -20,6 +20,15 @@
             <artifactId>centsible-core</artifactId>
         </dependency>
 
+        <!--
+          @Tool / @ToolParam and ToolContext only (no ChatClient, no model): the tools are plain methods that the
+          agents module registers through its guarded client. Version from the spring-ai-bom in the parent pom.
+        -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-model</artifactId>
+        </dependency>
+
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>

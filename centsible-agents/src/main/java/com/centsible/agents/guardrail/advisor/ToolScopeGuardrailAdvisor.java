@@ -1,8 +1,8 @@
 package com.centsible.agents.guardrail.advisor;
 
-import com.centsible.agents.context.AgentContext;
-import com.centsible.agents.context.ToolCallAuthorizer;
-import com.centsible.agents.context.ToolScopeViolationException;
+import com.centsible.tools.context.AgentContext;
+import com.centsible.tools.context.ToolCallAuthorizer;
+import com.centsible.tools.context.ToolScopeViolationException;
 import com.centsible.agents.guardrail.GuardrailViolationException;
 import com.centsible.agents.guardrail.audit.GuardrailAuditEvent;
 import com.centsible.agents.guardrail.audit.GuardrailAuditSink;

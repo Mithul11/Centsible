@@ -1,9 +1,9 @@
 package com.centsible.agents.guardrail.advisor;
 
-import com.centsible.agents.context.AgentContext;
+import com.centsible.tools.context.AgentContext;
 import com.centsible.agents.guardrail.GuardrailViolationException;
 import com.centsible.agents.guardrail.amount.AmountVerification;
-import com.centsible.agents.guardrail.amount.ToolResultLedger;
+import com.centsible.tools.result.ToolResultLedger;
 import com.centsible.agents.guardrail.pii.PiiMapping;
 import com.centsible.agents.guardrail.pii.PiiType;
 

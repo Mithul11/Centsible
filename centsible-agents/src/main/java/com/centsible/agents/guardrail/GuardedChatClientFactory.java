@@ -1,6 +1,6 @@
 package com.centsible.agents.guardrail;
 
-import com.centsible.agents.context.ToolCallAuthorizer;
+import com.centsible.tools.context.ToolCallAuthorizer;
 import com.centsible.agents.guardrail.advisor.GuardrailOrder;
 import com.centsible.agents.guardrail.advisor.InputGuardrailAdvisor;
 import com.centsible.agents.guardrail.advisor.OutputGuardrailAdvisor;

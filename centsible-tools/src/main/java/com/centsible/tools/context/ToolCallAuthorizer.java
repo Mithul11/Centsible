@@ -1,4 +1,4 @@
-package com.centsible.agents.context;
+package com.centsible.tools.context;
 
 /**
  * Decides whether an agent may call a tool. Used by the guardrails both for the tools offered to the

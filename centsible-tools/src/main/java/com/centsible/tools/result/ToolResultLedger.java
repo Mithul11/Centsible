@@ -1,4 +1,4 @@
-package com.centsible.agents.guardrail.amount;
+package com.centsible.tools.result;
 
 import com.centsible.core.money.Money;
 

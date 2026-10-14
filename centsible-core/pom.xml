@@ -27,6 +27,19 @@
             <artifactId>commons-csv</artifactId>
         </dependency>
 
+        <!--
+          Proposal payloads are stored as JSON and read back into typed records (strictly: unknown fields fail).
+          Already in the stack (Spring Web, Spring AI); versions come from the Spring Boot parent.
+        -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.fasterxml.jackson.datatype</groupId>
+            <artifactId>jackson-datatype-jsr310</artifactId>
+        </dependency>
+
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>

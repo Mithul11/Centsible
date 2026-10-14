@@ -1,4 +1,4 @@
-package com.centsible.agents.guardrail.amount;
+package com.centsible.tools.result;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;

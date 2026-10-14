@@ -1,9 +1,10 @@
 package com.centsible.agents.guardrail;
 
-import com.centsible.agents.context.AgentContext;
+import com.centsible.tools.context.AgentContext;
+import com.centsible.tools.context.ToolScopeViolationException;
 import com.centsible.agents.guardrail.advisor.GuardrailSession;
 import com.centsible.agents.guardrail.amount.AmountVerification;
-import com.centsible.agents.guardrail.amount.ToolResultLedger;
+import com.centsible.tools.result.ToolResultLedger;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.messages.Message;
@@ -62,7 +63,7 @@ public final class GuardedChatClient {
 
     private static boolean causedByGuardrail(Throwable e) {
         for (Throwable t = e; t != null; t = t.getCause() == t ? null : t.getCause()) {
-            if (t instanceof GuardrailViolationException) {
+            if (t instanceof GuardrailViolationException || t instanceof ToolScopeViolationException) {
                 return true;
             }
         }

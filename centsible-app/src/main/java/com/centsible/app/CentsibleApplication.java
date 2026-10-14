@@ -4,8 +4,8 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 
-/** Scans core too, so its services and the ledger/idempotency components are wired here. */
-@SpringBootApplication(scanBasePackages = {"com.centsible.app", "com.centsible.core"})
+/** Scans core (services, ledger, idempotency) and tools (FinanceTools) too, so they are wired here. */
+@SpringBootApplication(scanBasePackages = {"com.centsible.app", "com.centsible.core", "com.centsible.tools"})
 @ConfigurationPropertiesScan
 public class CentsibleApplication {
 
