@@ -65,7 +65,11 @@ public class TransactionController {
         return IdempotentResponses.created(result, TransactionResponse::from, locationOf(result.value().id()));
     }
 
-    /** Paginated, newest first. All filters are optional; amount bounds are inclusive. */
+    /**
+     * Paginated, newest first. All filters are optional; amount bounds are inclusive. {@code uncategorized=true} keeps
+     * expenses and incomes with no category and no categorised split (not combinable with {@code category}).
+     * {@code q} is a case-insensitive, literal substring of the description (at most 100 characters).
+     */
     @GetMapping
     @PreAuthorize("hasAuthority('SCOPE_txn:read')")
     public PageResponse<TransactionResponse> search(
@@ -76,12 +80,15 @@ public class TransactionController {
             @RequestParam(required = false) @Pattern(regexp = LedgerDtos.AMOUNT_PATTERN) String minAmount,
             @RequestParam(required = false) @Pattern(regexp = LedgerDtos.AMOUNT_PATTERN) String maxAmount,
             @RequestParam(required = false) @Pattern(regexp = LedgerDtos.CURRENCY_PATTERN) String currency,
+            @RequestParam(defaultValue = "false") boolean uncategorized,
+            @RequestParam(required = false) @Size(max = TransactionService.MAX_TEXT_QUERY_LENGTH) String q,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(TransactionService.MAX_PAGE_SIZE) int size,
             Authentication authentication) {
         Currency amountCurrency = LedgerDtos.currency(currency);
         TransactionFilter filter = new TransactionFilter(from, to, category, accountId,
-                LedgerDtos.money(minAmount, amountCurrency), LedgerDtos.money(maxAmount, amountCurrency));
+                LedgerDtos.money(minAmount, amountCurrency), LedgerDtos.money(maxAmount, amountCurrency),
+                uncategorized, q);
         return PageResponse.from(transactionService.search(CurrentUser.id(authentication), filter, page, size),
                 TransactionResponse::from);
     }

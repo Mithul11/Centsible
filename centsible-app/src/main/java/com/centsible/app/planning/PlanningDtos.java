@@ -149,14 +149,15 @@ public final class PlanningDtos {
     public record GoalResponse(UUID id, String name, String currency, String targetAmount, LocalDate targetDate,
                                String saved, String remaining, String percentSaved, int monthsRemaining,
                                String requiredMonthly, String contributedThisMonth, String stillToSaveThisMonth,
-                               GoalCalculator.Status status, Instant createdAt, long version) {
+                               GoalCalculator.Status status, Instant createdAt, long version, boolean archived,
+                               Instant archivedAt) {
         static GoalResponse from(GoalView view) {
             GoalProgress p = view.progress();
             return new GoalResponse(view.id(), view.name(), p.target().currency().getCurrencyCode(), text(p.target()),
                     p.targetDate(), text(p.saved()), text(p.remaining()), p.percentSaved().toPlainString(),
                     p.monthsRemaining(), text(p.requiredMonthly()), text(p.contributedThisMonth()),
                     text(p.stillToSaveThisMonth()), p.status(), view.createdAt(),
-                    view.version());
+                    view.version(), view.archived(), view.archivedAt());
         }
     }
 
@@ -317,6 +318,14 @@ public final class PlanningDtos {
     }
 
     public record VersionRequest(@NotNull @PositiveOrZero Long expectedVersion) {
+    }
+
+    /** For idempotent state changes (discard, archive): the version is checked only when it is sent. */
+    public record OptionalVersionRequest(@PositiveOrZero Long expectedVersion) {
+
+        static Long of(OptionalVersionRequest request) {
+            return request == null ? null : request.expectedVersion();
+        }
     }
 
     public record PlannedEventResponse(UUID id, String title, PlannedEvent.Kind kind, String amount, String currency,

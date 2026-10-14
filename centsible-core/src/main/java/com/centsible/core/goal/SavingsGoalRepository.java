@@ -13,5 +13,8 @@ public interface SavingsGoalRepository extends JpaRepository<SavingsGoal, UUID> 
 
     List<SavingsGoal> findByUserIdOrderByTargetDateAscCreatedAtAsc(UUID userId);
 
+    /** Goals that are not archived. */
+    List<SavingsGoal> findByUserIdAndArchivedAtIsNullOrderByTargetDateAscCreatedAtAsc(UUID userId);
+
     long countByUserId(UUID userId);
 }

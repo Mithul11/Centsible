@@ -1,5 +1,6 @@
 package com.centsible.core.goal;
 
+import com.centsible.core.common.ConflictException;
 import com.centsible.core.common.DomainValidationException;
 import com.centsible.core.common.NotFoundException;
 import com.centsible.core.common.TimeZones;
@@ -55,7 +56,18 @@ public class GoalService {
     public record AddContribution(Money amount, LocalDate date, String note) {
     }
 
-    public record GoalView(UUID id, String name, Instant createdAt, long version, GoalProgress progress) {
+    /** @param archivedAt when the goal was archived; null for an active goal */
+    public record GoalView(UUID id, String name, Instant createdAt, long version, GoalProgress progress,
+                           Instant archivedAt) {
+
+        /** An active (not archived) goal. */
+        public GoalView(UUID id, String name, Instant createdAt, long version, GoalProgress progress) {
+            this(id, name, createdAt, version, progress, null);
+        }
+
+        public boolean archived() {
+            return archivedAt != null;
+        }
     }
 
     public record ContributionView(UUID id, UUID goalId, Money amount, LocalDate date, String note, Instant createdAt) {
@@ -80,6 +92,9 @@ public class GoalService {
         if (goal.getVersion() != command.expectedVersion()) {
             throw new ObjectOptimisticLockingFailureException(SavingsGoal.class, goalId);
         }
+        if (goal.isArchived()) {
+            throw new ConflictException("An archived goal cannot be changed.");
+        }
         requireTarget(command.target(), command.targetDate());
         if (!command.target().currency().equals(goal.getCurrency())) {
             throw new DomainValidationException("Goal target must stay in " + goal.getCurrency() + ".");
@@ -94,18 +109,47 @@ public class GoalService {
         return view(userId, require(userId, goalId), today());
     }
 
+    /**
+     * Archives a goal. It keeps its contributions and stays readable by ID, but is left out of safe-to-spend and of
+     * the default list, and can no longer be edited. Archiving an archived goal returns it unchanged.
+     *
+     * @param expectedVersion optional; when present it must match the current version
+     */
+    @Transactional
+    public GoalView archive(UUID userId, UUID goalId, Long expectedVersion) {
+        SavingsGoal goal = require(userId, goalId);
+        if (expectedVersion != null && goal.getVersion() != expectedVersion) {
+            throw new ObjectOptimisticLockingFailureException(SavingsGoal.class, goalId);
+        }
+        if (!goal.isArchived()) {
+            goal.archive(now());
+            goals.saveAndFlush(goal);
+        }
+        return view(userId, goal, today());
+    }
+
+    /** Active goals only. */
     @Transactional(readOnly = true)
     public List<GoalView> list(UUID userId) {
+        return list(userId, false);
+    }
+
+    /** Active goals, plus archived ones when {@code includeArchived}. */
+    @Transactional(readOnly = true)
+    public List<GoalView> list(UUID userId, boolean includeArchived) {
         LocalDate today = today();
-        return goals.findByUserIdOrderByTargetDateAscCreatedAtAsc(userId).stream()
+        List<SavingsGoal> found = includeArchived
+                ? goals.findByUserIdOrderByTargetDateAscCreatedAtAsc(userId)
+                : goals.findByUserIdAndArchivedAtIsNullOrderByTargetDateAscCreatedAtAsc(userId);
+        return found.stream()
                 .map(goal -> view(userId, goal, today))
                 .toList();
     }
 
-    /** Progress of every goal as of {@code today}; used by safe-to-spend. */
+    /** Progress of every active (not archived) goal as of {@code today}; used by safe-to-spend. */
     @Transactional(readOnly = true)
     public List<GoalProgress> progressAsOf(UUID userId, LocalDate today) {
-        return goals.findByUserIdOrderByTargetDateAscCreatedAtAsc(userId).stream()
+        return goals.findByUserIdAndArchivedAtIsNullOrderByTargetDateAscCreatedAtAsc(userId).stream()
                 .map(goal -> progress(userId, goal, today))
                 .toList();
     }
@@ -154,7 +198,7 @@ public class GoalService {
 
     private GoalView view(UUID userId, SavingsGoal goal, LocalDate today) {
         return new GoalView(goal.getId(), goal.getName(), goal.getCreatedAt(), goal.getVersion(),
-                progress(userId, goal, today));
+                progress(userId, goal, today), goal.getArchivedAt());
     }
 
     private GoalProgress progress(UUID userId, SavingsGoal goal, LocalDate today) {

@@ -64,6 +64,34 @@ public class MabService {
         return new RequirementView(accountId, requirement.getRequiredMab(), requirement.getVersion());
     }
 
+    /** The account's requirement. Another user's account, or no requirement set, is not found. */
+    @Transactional(readOnly = true)
+    public RequirementView getRequirement(UUID userId, UUID accountId) {
+        ledger.requireAccount(userId, accountId);
+        AccountMabRequirement requirement = requirements.findByAccountIdAndUserId(accountId, userId)
+                .orElseThrow(() -> new NotFoundException("MAB requirement"));
+        return new RequirementView(accountId, requirement.getRequiredMab(), requirement.getVersion());
+    }
+
+    /**
+     * Removes the account's requirement. It is configuration, not ledger data, so the row is deleted; the account's
+     * balances and entries are untouched. Removing a requirement that is not set does nothing. Another user's
+     * account is not found.
+     *
+     * @return whether a requirement was removed
+     */
+    @Transactional
+    public boolean removeRequirement(UUID userId, UUID accountId) {
+        ledger.requireAccount(userId, accountId);
+        return requirements.findByAccountIdAndUserId(accountId, userId)
+                .map(requirement -> {
+                    requirements.delete(requirement);
+                    requirements.flush();
+                    return true;
+                })
+                .orElse(false);
+    }
+
     /** The MAB status of {@code month} as of today (India); {@code month} defaults to the current month. */
     @Transactional(readOnly = true)
     public MabView status(UUID userId, UUID accountId, YearMonth month) {

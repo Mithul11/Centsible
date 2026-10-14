@@ -56,12 +56,25 @@ public final class LedgerCommands {
     public record Reverse(LocalDate date, String reason) {
     }
 
-    /** All fields optional. Amount bounds apply to the transaction amount and are inclusive. */
+    /**
+     * All fields optional. Amount bounds apply to the transaction amount and are inclusive.
+     *
+     * @param uncategorized when true, only expenses and incomes that have no category and no categorised split
+     * @param text          case-insensitive substring of the description, matched literally ({@code %} and
+     *                      {@code _} are not wildcards); at most {@link TransactionService#MAX_TEXT_QUERY_LENGTH}
+     *                      characters
+     */
     public record TransactionFilter(LocalDate from, LocalDate to, String category, UUID accountId,
-                                    Money minAmount, Money maxAmount) {
+                                    Money minAmount, Money maxAmount, boolean uncategorized, String text) {
+
+        /** Without the uncategorized and text filters. */
+        public TransactionFilter(LocalDate from, LocalDate to, String category, UUID accountId,
+                                 Money minAmount, Money maxAmount) {
+            this(from, to, category, accountId, minAmount, maxAmount, false, null);
+        }
 
         public static TransactionFilter none() {
-            return new TransactionFilter(null, null, null, null, null, null);
+            return new TransactionFilter(null, null, null, null, null, null, false, null);
         }
     }
 }

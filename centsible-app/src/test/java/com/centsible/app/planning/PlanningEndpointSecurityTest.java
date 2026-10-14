@@ -140,6 +140,7 @@ class PlanningEndpointSecurityTest {
                 new Endpoint("POST", "/api/goals/" + id + "/contributions", "{\"amount\":\"-50\"}", Scope.BUDGET_WRITE,
                         true, 404),
                 new Endpoint("GET", "/api/goals/" + id + "/contributions", null, Scope.BUDGET_READ, false, 404),
+                new Endpoint("POST", "/api/goals/" + id + "/archive", null, Scope.BUDGET_WRITE, false, 404),
 
                 new Endpoint("POST", "/api/loans", """
                         {"name":"Car loan","principal":"500000","annualRatePercent":"9","tenureMonths":60,
@@ -154,6 +155,8 @@ class PlanningEndpointSecurityTest {
                 new Endpoint("PUT", "/api/accounts/" + id + "/mab-requirement", "{\"requiredMab\":\"10000\"}",
                         Scope.TXN_WRITE, false, 404),
                 new Endpoint("GET", "/api/accounts/" + id + "/mab", null, Scope.LOAN_READ, false, 404),
+                new Endpoint("GET", "/api/accounts/" + id + "/mab-requirement", null, Scope.LOAN_READ, false, 404),
+                new Endpoint("DELETE", "/api/accounts/" + id + "/mab-requirement", null, Scope.TXN_WRITE, false, 404),
 
                 new Endpoint("GET", "/api/recurring-expenses", null, Scope.TXN_READ, false, 200),
                 new Endpoint("GET", "/api/safe-to-spend", null, Scope.TXN_READ, false, 200),
@@ -172,7 +175,8 @@ class PlanningEndpointSecurityTest {
                 new Endpoint("GET", "/api/plans", null, Scope.PLAN_WRITE, false, 200),
                 new Endpoint("GET", "/api/plans/" + id, null, Scope.PLAN_WRITE, false, 404),
                 new Endpoint("PUT", "/api/plans/" + id, "{\"expectedVersion\":0," + PLAN_LINES + "}", Scope.PLAN_WRITE,
-                        false, 404));
+                        false, 404),
+                new Endpoint("POST", "/api/plans/" + id + "/discard", null, Scope.PLAN_WRITE, false, 404));
     }
 
     @BeforeEach
@@ -190,6 +194,7 @@ class PlanningEndpointSecurityTest {
         when(goalService.update(any(), any(), any())).thenThrow(notFound);
         when(goalService.contributions(any(), any())).thenThrow(notFound);
         when(goalService.addContribution(any(), any(), any(), any())).thenThrow(notFound);
+        when(goalService.archive(any(), any(), any())).thenThrow(notFound);
 
         when(loanService.create(any(), any(), any())).thenThrow(invalid);
         when(loanService.get(any(), any())).thenThrow(notFound);
@@ -199,6 +204,8 @@ class PlanningEndpointSecurityTest {
 
         when(mabService.setRequirement(any(), any(), any())).thenThrow(notFound);
         when(mabService.status(any(), any(), any())).thenThrow(notFound);
+        when(mabService.getRequirement(any(), any())).thenThrow(notFound);
+        when(mabService.removeRequirement(any(), any())).thenThrow(notFound);
 
         when(safeToSpendService.today(any())).thenReturn(new SafeToSpendView(SafeToSpendCalculator.compute(
                 LocalDate.of(2026, 10, 13), new SafeToSpendCalculator.Inputs(Money.inr("1900"), Money.zeroInr(),
@@ -212,6 +219,7 @@ class PlanningEndpointSecurityTest {
         when(planService.getPlan(any(), any())).thenThrow(notFound);
         when(planService.updateDraft(any(), any(), anyLong(), any(), any())).thenThrow(notFound);
         when(planService.approve(any(), any(), anyLong())).thenThrow(notFound);
+        when(planService.discard(any(), any(), any())).thenThrow(notFound);
     }
 
     private MockHttpServletRequestBuilder call(Endpoint endpoint, String authorization) {

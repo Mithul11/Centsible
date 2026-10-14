@@ -1,5 +1,6 @@
 package com.centsible.core.ledger;
 
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
@@ -52,4 +53,20 @@ public interface LedgerTransactionRepository
             """)
     List<LedgerTransaction> findLive(@Param("userId") UUID userId, @Param("kind") TransactionKind kind,
                                      @Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    /** The user's distinct transaction categories, at most {@code limit.getPageSize()} of them. */
+    @Query("""
+            select distinct t.category from LedgerTransaction t
+            where t.userId = :userId and t.category is not null
+            order by t.category
+            """)
+    List<String> findDistinctCategories(@Param("userId") UUID userId, Pageable limit);
+
+    /** The distinct categories of the user's transaction splits, at most {@code limit.getPageSize()} of them. */
+    @Query("""
+            select distinct s.category from TransactionSplit s join s.transaction t
+            where t.userId = :userId and s.category is not null
+            order by s.category
+            """)
+    List<String> findDistinctSplitCategories(@Param("userId") UUID userId, Pageable limit);
 }

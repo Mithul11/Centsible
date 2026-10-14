@@ -1,6 +1,7 @@
 package com.centsible.app.planning;
 
 import com.centsible.app.planning.PlanningDtos.CreatePlanRequest;
+import com.centsible.app.planning.PlanningDtos.OptionalVersionRequest;
 import com.centsible.app.planning.PlanningDtos.PlanLineRequest;
 import com.centsible.app.planning.PlanningDtos.PlanResponse;
 import com.centsible.app.planning.PlanningDtos.PlannedEventRequest;
@@ -103,11 +104,17 @@ public class PlanController {
                 .buildAndExpand(view.id()).toUri()).body(PlanResponse.from(view));
     }
 
-    /** {@code month} ({@code yyyy-MM}) filters; without it all plans are listed, newest month first. */
+    /**
+     * {@code month} ({@code yyyy-MM}) filters; without it all plans are listed, newest month first. Discarded plans
+     * are left out unless {@code includeDiscarded=true}.
+     */
     @GetMapping("/plans")
     @PreAuthorize("hasAuthority('SCOPE_plan:write')")
-    public List<PlanResponse> listPlans(@RequestParam(required = false) String month, Authentication authentication) {
-        return plans.listPlans(CurrentUser.id(authentication), PlanningDtos.month(month, null)).stream()
+    public List<PlanResponse> listPlans(@RequestParam(required = false) String month,
+                                        @RequestParam(defaultValue = "false") boolean includeDiscarded,
+                                        Authentication authentication) {
+        return plans.listPlans(CurrentUser.id(authentication), PlanningDtos.month(month, null), includeDiscarded)
+                .stream()
                 .map(PlanResponse::from)
                 .toList();
     }
@@ -133,6 +140,19 @@ public class PlanController {
     public PlanResponse approve(@PathVariable UUID id, @Valid @RequestBody VersionRequest request,
                                 Authentication authentication) {
         return PlanResponse.from(plans.approve(CurrentUser.id(authentication), id, request.expectedVersion()));
+    }
+
+    /**
+     * Discards a draft; it is kept with status DISCARDED and can no longer be edited or approved. Discarding again
+     * returns the plan unchanged; an approved plan cannot be discarded (409). The body is optional: when it carries
+     * {@code expectedVersion}, a stale version is a 409.
+     */
+    @PostMapping("/plans/{id}/discard")
+    @PreAuthorize("hasAuthority('SCOPE_plan:write')")
+    public PlanResponse discard(@PathVariable UUID id,
+                                @Valid @RequestBody(required = false) OptionalVersionRequest request,
+                                Authentication authentication) {
+        return PlanResponse.from(plans.discard(CurrentUser.id(authentication), id, OptionalVersionRequest.of(request)));
     }
 
     private static EventDetails details(PlannedEventRequest request) {
