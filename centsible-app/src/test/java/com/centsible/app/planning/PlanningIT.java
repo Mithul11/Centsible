@@ -40,6 +40,11 @@ class PlanningIT extends IntegrationTestBase {
         clock.setInstant(Instant.parse("2026-10-13T06:30:00Z"));
     }
 
+    @Override
+    protected Session newSession() throws Exception {
+        return newSessionIssuedAtRealTime();
+    }
+
     @Test
     void budget_progress_counts_live_expenses_and_splits_and_is_private() throws Exception {
         Session session = newSession();

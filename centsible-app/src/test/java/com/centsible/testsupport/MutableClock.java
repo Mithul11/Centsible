@@ -5,16 +5,20 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
-/** A {@link Clock} that tests can set and advance, so expiry can be tested without sleeping. */
+/**
+ * A {@link Clock} that tests can set and advance, so expiry can be tested without sleeping. Instants are cut to
+ * microseconds, the precision Postgres stores; otherwise it may round an expiry up, past the clock's own time.
+ */
 public final class MutableClock extends Clock {
 
     private final AtomicReference<Instant> now;
     private final ZoneId zone;
 
     public MutableClock(Instant start) {
-        this(new AtomicReference<>(start), ZoneOffset.UTC);
+        this(new AtomicReference<>(start.truncatedTo(ChronoUnit.MICROS)), ZoneOffset.UTC);
     }
 
     private MutableClock(AtomicReference<Instant> now, ZoneId zone) {
@@ -23,7 +27,7 @@ public final class MutableClock extends Clock {
     }
 
     public void setInstant(Instant instant) {
-        now.set(instant);
+        now.set(instant.truncatedTo(ChronoUnit.MICROS));
     }
 
     public void advance(Duration duration) {

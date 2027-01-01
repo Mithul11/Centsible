@@ -83,9 +83,27 @@ public abstract class IntegrationTestBase {
 
     /** Signs up a fresh user and logs in. */
     protected Session newSession() throws Exception {
+        return signUpAndLogin();
+    }
+
+    private Session signUpAndLogin() throws Exception {
         String email = uniqueEmail();
         UUID userId = signup(email, PASSWORD);
         return sessionFrom(userId, email, json(login(email, PASSWORD).andExpect(status().isOk()).andReturn()));
+    }
+
+    /**
+     * {@link #newSession()} for tests that fix {@link #clock} to another date: the access token is issued at the
+     * real time, because the JWT decoder checks expiry against the system clock. The fixed date is then restored.
+     */
+    protected Session newSessionIssuedAtRealTime() throws Exception {
+        Instant fixed = clock.instant();
+        clock.setInstant(Instant.now());
+        try {
+            return signUpAndLogin();
+        } finally {
+            clock.setInstant(fixed);
+        }
     }
 
     protected static Session sessionFrom(UUID userId, String email, JsonNode tokenResponse) {

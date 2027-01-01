@@ -42,6 +42,11 @@ class FollowUpsIT extends IntegrationTestBase {
         clock.setInstant(Instant.parse("2026-10-13T06:30:00Z"));
     }
 
+    @Override
+    protected Session newSession() throws Exception {
+        return newSessionIssuedAtRealTime();
+    }
+
     @Test
     void search_by_text_escapes_wildcards_and_uncategorized_finds_only_unlabelled_rows() throws Exception {
         Session session = newSession();
