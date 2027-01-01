@@ -58,6 +58,8 @@ spring:
 centsible:
   # Limits on unauthenticated auth endpoints (Bucket4j in Redis). Fails closed if Redis is down.
   rate-limit:
+    # redis (default) or memory. memory keeps limits in this process: local development without Redis only.
+    store: ${CENTSIBLE_RATE_LIMIT_STORE:redis}
     login-per-ip:
       capacity: 20
       period: 1m

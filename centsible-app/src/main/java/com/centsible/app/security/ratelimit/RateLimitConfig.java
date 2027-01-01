@@ -5,6 +5,7 @@ import io.github.bucket4j.distributed.proxy.ProxyManager;
 import io.github.bucket4j.redis.lettuce.Bucket4jLettuce;
 import io.lettuce.core.RedisClient;
 import io.lettuce.core.RedisURI;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.data.redis.RedisConnectionDetails;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -14,9 +15,11 @@ import java.time.Duration;
 
 /**
  * Bucket4j over a dedicated Lettuce client. Connection details come from Spring Boot
- * ({@code spring.data.redis.*}, or a Testcontainers service connection in tests).
+ * ({@code spring.data.redis.*}, or a Testcontainers service connection in tests). This is the default store;
+ * {@code centsible.rate-limit.store=memory} switches to {@link InMemoryRateLimitConfig} for local development.
  */
 @Configuration
+@ConditionalOnProperty(prefix = "centsible.rate-limit", name = "store", havingValue = "redis", matchIfMissing = true)
 public class RateLimitConfig {
 
     /** Buckets are removed from Redis once they would have refilled completely, plus this margin. */
